@@ -1,6 +1,6 @@
 # Office Buddy — Handover / Konzept-Dokument
 
-Stand: Grundkonzept abgeschlossen. Phase 1 (Extension-Scaffold) ist spezifiziert und lokal gebaut (Tests 10/10 grün), Push in der Sandbox-Session blockiert — dieses Dokument ist der Ausgangspunkt für eine schreibberechtigte Session (eigene vibe CLI).
+Stand: Grundkonzept abgeschlossen. Phase 1 (Extension-Scaffold) ist spezifiziert und lokal gebaut (Tests 10/10 grün), Push in dieser Session blockiert — dieses Dokument ist der Ausgangspunkt für eine schreibberechtigte Session (eigene vibe CLI).
 
 ## 1. Vision
 
