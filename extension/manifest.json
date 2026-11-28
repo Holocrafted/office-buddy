@@ -12,6 +12,8 @@
   },
   "action": {
     "default_popup": "ui/popup.html",
-    "default_title": "Office Buddy"
-  }
+    "default_title": "Office Buddy",
+    "default_icon": { "32": "ui/icon.png" }
+  },
+  "icons": { "32": "ui/icon.png" }
 }

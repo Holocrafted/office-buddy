@@ -9,8 +9,10 @@
   },
   "action": {
     "default_popup": "ui/popup.html",
-    "default_title": "Office Buddy"
+    "default_title": "Office Buddy",
+    "default_icon": { "32": "ui/icon.png" }
   },
+  "icons": { "32": "ui/icon.png" },
   "browser_specific_settings": {
     "gecko": {
       "id": "office-buddy@holocrafted.local",
