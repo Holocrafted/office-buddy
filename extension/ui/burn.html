@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <h1>Sorgen loswerden</h1>
+  <p style="font-size:12px;color:var(--muted)">Was hier steht, bleibt im RAM dieser Seite — nach dem Burn ist es weg. Es wird nie gespeichert oder gesendet.</p>
+  <textarea id="text" placeholder="Schreib es auf…"></textarea>
+  <div class="buttons">
+    <button id="burn">🔥 Loslassen &amp; verbrennen</button>
+  </div>
+  <div id="burn-stage"></div>
+  <script src="../lib/burn.js"></script>
+  <script src="api.js"></script>
+  <script src="burn.js"></script>
+</body>
+</html>

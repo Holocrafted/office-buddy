@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "Office Buddy",
+  "version": "0.1.0",
+  "description": "Pixeliger Office-Companion im Tamagotchi-Stil (lokal-first).",
+  "permissions": ["storage", "alarms", "notifications"],
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "action": {
+    "default_popup": "ui/popup.html",
+    "default_title": "Office Buddy"
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "office-buddy@holocrafted.local",
+      "strict_min_version": "115.0"
+    }
+  }
+}
