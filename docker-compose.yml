@@ -21,6 +21,7 @@ services:
 
   app:
     build: ./server
+    image: ${APP_IMAGE:-office-buddy-app:local}
     restart: unless-stopped
     env_file:
       - .env

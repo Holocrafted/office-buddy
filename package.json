@@ -6,6 +6,7 @@
   "scripts": {
     "test": "node tests/run-tests.js",
     "test:server": "node tests/server-tests.js",
-    "test:all": "node tests/run-tests.js && node tests/server-tests.js"
+    "test:integration": "node tests/integration-test.js",
+    "test:all": "node tests/run-tests.js && node tests/server-tests.js && node tests/integration-test.js"
   }
 }

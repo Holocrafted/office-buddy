@@ -4,3 +4,4 @@ node_modules/
 *.db-wal
 *.db-shm
 server/office-buddy.db
+server/package-lock.json
