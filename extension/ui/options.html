@@ -10,14 +10,18 @@
   <input type="text" id="server-url" placeholder="https://officebuddy.example.com">
   <div class="buttons">
     <button id="save">Speichern</button>
+    <button id="btn-pair" class="secondary">Jetzt verbinden (Pairing)</button>
+    <button id="btn-sync" class="secondary">Sync jetzt</button>
   </div>
   <p id="msg"></p>
+  <p id="sync-status" class="muted"></p>
   <p style="font-size:12px;color:var(--muted)">
     Beim Installieren öffnet die Extension nur dann automatisch
     <code>&lt;serverUrl&gt;/extension/verbinden?t=…</code>, wenn hier eine Server-URL gesetzt ist.
   </p>
   <p style="font-size:12px"><a href="sprites.html" target="_blank">Sprite-Übersicht (Dev, 8-Bit)</a></p>
   <script src="../lib/storage.js"></script>
+  <script src="api.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

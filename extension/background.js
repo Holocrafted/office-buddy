@@ -30,10 +30,107 @@ const Storage = (typeof self !== 'undefined' ? self : globalThis).OfficeBuddySto
 const Reminders = (typeof self !== 'undefined' ? self : globalThis).OfficeBuddyReminders;
 const Minigame = (typeof self !== 'undefined' ? self : globalThis).OfficeBuddyMinigame;
 const Burn = (typeof self !== 'undefined' ? self : globalThis).OfficeBuddyBurn;
+const Sync = (typeof self !== 'undefined' ? self : globalThis).OfficeBuddySync;
 
 const CARE_TICK_ALARM = 'care-tick';
 const CARE_TICK_MINUTES = 5;
 const PAIRING_PATH = '/extension/verbinden?t=';
+
+/* ---------- Sync (Server) + Pairing ---------- */
+
+async function getSettings() {
+  return (await Storage.get(Storage.KEYS.settings)) || {};
+}
+
+function makeSyncClient(settings) {
+  return Sync.createSyncClient({
+    serverUrl: settings.serverUrl,
+    getDeviceToken: async () => (await Storage.get(Storage.KEYS.settings) || {}).deviceToken,
+  });
+}
+
+async function syncPush() {
+  try {
+    const settings = await getSettings();
+    if (!settings.serverUrl || !settings.deviceToken) return;
+    const companion = await getCompanion();
+    if (!companion) return;
+    const res = await makeSyncClient(settings).push(companion);
+    if (res.ok) settings.lastSyncAt = res.updatedAt || Date.now();
+    else settings.lastSyncError = res.error || ('HTTP ' + res.status);
+    await Storage.set(Storage.KEYS.settings, settings);
+  } catch (e) {
+    console.error('syncPush failed:', e);
+  }
+}
+
+async function syncPull() {
+  try {
+    const settings = await getSettings();
+    if (!settings.serverUrl || !settings.deviceToken) return;
+    const res = await makeSyncClient(settings).pull(settings.lastSyncAt || 0);
+    if (res.ok && res.changed) {
+      let companion = await getCompanion();
+      companion = Sync.applyServerData(companion, res.data, Date.now());
+      if (companion && companion.stats) companion.mood = State.moodFromStats(companion.stats);
+      if (companion) await saveCompanion(companion);
+      settings.lastSyncAt = res.updatedAt || Date.now();
+      delete settings.lastSyncError;
+      await Storage.set(Storage.KEYS.settings, settings);
+    } else if (res.ok) {
+      settings.lastSyncAt = res.updatedAt || settings.lastSyncAt;
+      await Storage.set(Storage.KEYS.settings, settings);
+    } else {
+      settings.lastSyncError = res.error || ('HTTP ' + res.status);
+      await Storage.set(Storage.KEYS.settings, settings);
+    }
+  } catch (e) {
+    console.error('syncPull failed:', e);
+  }
+}
+
+async function syncStatus() {
+  const settings = await getSettings();
+  return {
+    ok: true,
+    serverUrl: settings.serverUrl || null,
+    paired: !!settings.deviceToken,
+    lastSyncAt: settings.lastSyncAt || null,
+    lastSyncError: settings.lastSyncError || null,
+  };
+}
+
+// Pairing: one-time Token erzeugen, Tab zur Web-App oeffnen, dann poll bis Device-JWT geliefert.
+async function startPairing() {
+  const settings = await getSettings();
+  if (!settings.serverUrl) return { ok: false, error: 'serverUrl fehlt (Optionen setzen)' };
+  if (settings.deviceToken) return { ok: true, already: true };
+  const token = (typeof crypto !== 'undefined' && crypto.randomUUID)
+    ? crypto.randomUUID()
+    : String(Date.now()) + Math.random();
+  const base = String(settings.serverUrl).replace(/\/+$/, '');
+  chrome.tabs.create({ url: base + PAIRING_PATH + encodeURIComponent(token) });
+  if (typeof fetch !== 'function') return { ok: false, error: 'fetch nicht verfuegbar (nur Tab geoeffnet)' };
+  const delayMs = settings.pairingPollMs || 5000;
+  const maxAttempts = settings.pairingMaxAttempts || 60;
+  for (let i = 0; i < maxAttempts; i++) {
+    await new Promise((r) => setTimeout(r, delayMs));
+    try {
+      const r = await fetch(base + '/api/pairing/poll?token=' + encodeURIComponent(token));
+      if (r.status === 200) {
+        const j = await r.json();
+        settings.deviceToken = j.deviceToken;
+        await Storage.set(Storage.KEYS.settings, settings);
+        await syncPull(); // Companion vom Web uebernehmen
+        return { ok: true };
+      }
+      if (r.status === 410) return { ok: false, error: 'Token bereits geliefert/abgelaufen' };
+    } catch (e) {
+      // Netzwerkfehler -> weiter pollen
+    }
+  }
+  return { ok: false, error: 'Pairing-Timeout' };
+}
 
 async function getCompanion() {
   return Storage.get(Storage.KEYS.companion);
@@ -57,6 +154,7 @@ async function handleMessage(msg) {
       if (!Species.isValidColor(msg.speciesId, msg.color)) return { ok: false, error: 'unknown color' };
       const companion = State.createCompanion(msg.name, msg.speciesId, msg.color);
       await saveCompanion(companion);
+      syncPush();
       return { ok: true, companion };
     }
     case 'care': {
@@ -64,6 +162,7 @@ async function handleMessage(msg) {
       if (!companion) return { ok: false, error: 'no companion' };
       State.care(companion, msg.action);
       await saveCompanion(companion);
+      syncPush();
       return { ok: true, companion };
     }
     case 'minigameResult': {
@@ -73,7 +172,20 @@ async function handleMessage(msg) {
       State.addXp(companion, result.xp);
       companion.mood = State.moodFromStats(companion.stats);
       await saveCompanion(companion);
+      syncPush();
       return { ok: true, result, companion };
+    }
+    case 'syncStatus': {
+      return await syncStatus();
+    }
+    case 'syncNow': {
+      await syncPull();
+      await syncPush();
+      return await syncStatus();
+    }
+    case 'pairNow': {
+      startPairing(); // laeuft im Hintergrund (Poll-Loop)
+      return { ok: true, started: true };
     }
     case 'recordMood': {
       const log = (await Storage.get(Storage.KEYS.moodLog)) || [];
@@ -96,17 +208,10 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage)
   });
 
   chrome.runtime.onInstalled.addListener((details) => {
-    // Pairing-Onboarding: one-time token an die Web-App — nur wenn in den Settings
-    // ein serverUrl konfiguriert ist (sonst gaebe es ein kaputtes Tab mit Platzhalter).
+    // Pairing-Onboarding: nur mit konfiguriertem serverUrl (sonst gaebe es ein
+    // kaputtes Tab mit Platzhalter-URL).
     if (details.reason === 'install') {
-      Storage.get(Storage.KEYS.settings).then((settings) => {
-        const base = settings && settings.serverUrl;
-        if (!base) return;
-        const token = (typeof crypto !== 'undefined' && crypto.randomUUID)
-          ? crypto.randomUUID()
-          : String(Date.now()) + Math.random();
-        chrome.tabs.create({ url: String(base).replace(/\/+$/, '') + PAIRING_PATH + encodeURIComponent(token) });
-      });
+      startPairing();
     }
     chrome.alarms.create(CARE_TICK_ALARM, { periodInMinutes: CARE_TICK_MINUTES });
     if (Reminders && chrome.alarms && chrome.notifications) {
@@ -120,10 +225,13 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage)
     if (alarm.name !== CARE_TICK_ALARM) return;
     (async () => {
       const companion = await getCompanion();
-      if (!companion) return;
-      const species = Species.getSpecies(companion.speciesId);
-      State.tick(companion, species);
-      await saveCompanion(companion);
+      if (companion) {
+        const species = Species.getSpecies(companion.speciesId);
+        State.tick(companion, species);
+        await saveCompanion(companion);
+      }
+      await syncPush();
+      await syncPull();
     })();
   });
 }

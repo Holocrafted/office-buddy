@@ -156,6 +156,75 @@ test('background: onInstalled mit settings.serverUrl oeffnet Pairing-Tab mit Tok
   assert(/^https:\/\/officebuddy\.example\.com\/extension\/verbinden\?t=.+/.test(sb.__tabs[0]), 'Pairing-URL korrekt: ' + sb.__tabs[0]);
 });
 
+test('background: Pairing — Poll liefert Device-JWT, wird gespeichert, Companion wird gepullt', async () => {
+  const sb = makeSandbox();
+  sb.fetch = async (url) => {
+    if (String(url).indexOf('/api/pairing/poll') !== -1) {
+      return { ok: true, status: 200, json: async () => ({ ok: true, deviceToken: 'jwt.abc.def' }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ ok: true, changed: true, updatedAt: 222, data: { name: 'WebBuddy', speciesId: 'katze', color: '#9aa3b8', level: 3, xp: 150, stats: { hydration: 80, focus: 90, energy: 70, happiness: 60 } } }) };
+  };
+  sb.__storage.settings = { serverUrl: 'https://ob.example.com', pairingPollMs: 1, pairingMaxAttempts: 5 };
+  sb.fireInstalled('install');
+  await sb.sleep(150);
+  assertEq(sb.__tabs.length, 1, 'Pairing-Tab geoeffnet');
+  assert(/\/extension\/verbinden\?t=/.test(sb.__tabs[0]), 'Tab-URL korrekt');
+  assertEq(sb.__storage.settings.deviceToken, 'jwt.abc.def', 'deviceToken gespeichert');
+  const st = await sb.send({ type: 'getState' });
+  assert(st.companion && st.companion.name === 'WebBuddy', 'Web-Companion nach Pairing adoptiert: ' + JSON.stringify(st.companion && st.companion.name));
+  assertEq(st.companion.speciesId, 'katze', 'speciesId übernommen');
+});
+
+test('background: Sync — care triggert Push (Bearer + Whitelist-Body), wenn gepairt', async () => {
+  const sb = makeSandbox();
+  const calls = [];
+  sb.fetch = async (url, opts) => {
+    calls.push({ url: String(url), opts });
+    return { ok: true, status: 200, json: async () => ({ ok: true, updatedAt: 111, changed: false }) };
+  };
+  sb.__storage.settings = { serverUrl: 'https://ob.example.com', deviceToken: 'tok' };
+  await sb.send({ type: 'create', name: 'G', speciesId: 'schleim', color: '#5fd35f' });
+  await sb.sleep(30);
+  await sb.send({ type: 'care', action: 'drink' });
+  await sb.sleep(30);
+  const post = calls.find((c) => c.url.indexOf('/api/sync') !== -1 && c.opts && c.opts.method === 'POST');
+  assert(post, 'POST /api/sync wurde gesendet');
+  assertEq(post.opts.headers.Authorization, 'Bearer tok', 'Bearer-Token');
+  const body = JSON.parse(post.opts.body);
+  assertEq(body.speciesId, 'schleim', 'speciesId im Body');
+  assert(body.mood === undefined && body.createdAt === undefined, 'nur whitelisted Keys im Body');
+});
+
+test('background: Sync — care-tick pullt und adoptiert Web-Companion (GET since=)', async () => {
+  const sb = makeSandbox();
+  const calls = [];
+  sb.fetch = async (url, opts) => {
+    calls.push(String(url));
+    if (!opts || !opts.method) {
+      return { ok: true, status: 200, json: async () => ({ ok: true, changed: true, updatedAt: 222, data: { name: 'WebBuddy', speciesId: 'fuchs', color: '#e8833a', level: 2, xp: 60, stats: { hydration: 80, focus: 90, energy: 70, happiness: 60 } } }) };
+    }
+    return { ok: true, status: 200, json: async () => ({ ok: true, updatedAt: 222 }) };
+  };
+  sb.__storage.settings = { serverUrl: 'https://ob.example.com', deviceToken: 'tok' };
+  sb.fireAlarm('care-tick');
+  await sb.sleep(80);
+  const st = await sb.send({ type: 'getState' });
+  assert(st.companion && st.companion.name === 'WebBuddy', 'adoptiert: ' + JSON.stringify(st.companion && st.companion.name));
+  assertEq(st.companion.speciesId, 'fuchs', 'speciesId');
+  assert(calls.some((u) => u.indexOf('/api/sync?since=') !== -1), 'GET mit since-Param');
+});
+
+test('background: Sync — ohne serverUrl/deviceToken wird NICHT gesendet', async () => {
+  const sb = makeSandbox();
+  let called = 0;
+  sb.fetch = async () => { called++; return { ok: true, status: 200, json: async () => ({}) }; };
+  await sb.send({ type: 'create', name: 'G', speciesId: 'schleim', color: '#5fd35f' });
+  await sb.send({ type: 'care', action: 'drink' });
+  sb.fireAlarm('care-tick');
+  await sb.sleep(80);
+  assertEq(called, 0, 'kein fetch ohne Konfiguration');
+});
+
 test('background: Firefox-Stil (Libs via manifest.background.scripts, KEIN importScripts) -> Hub funktioniert', async () => {
   // Regression: in Firefox-Event-Pages ist importScripts undefined — ohne die
   // Manifest-Scripts war OfficeBuddySpecies undefined ("can't access property getSpecies")
