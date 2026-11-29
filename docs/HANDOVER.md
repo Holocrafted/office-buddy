@@ -1,6 +1,6 @@
 # Office Buddy — Handover / Konzept-Dokument
 
-Stand: Grundkonzept abgeschlossen. Phase 1 (Extension-Scaffold) ist spezifiziert und lokal gebaut (Tests 10/10 grün), Push in dieser Session blockiert — dieses Dokument ist der Ausgangspunkt für eine schreibberechtigte Session (eigene vibe CLI).
+Stand: Grundkonzept abgeschlossen. Phase 1 (Extension-Scaffold) und Phase 2 (Server-Grundgerüst) sind gebaut und getestet (npm test 10/10, npm run test:server 8/8, npm run test:integration 23/23). Dieses Dokument ist die Spezifikation für die weiteren Phasen.
 
 ## 1. Vision
 
