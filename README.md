@@ -67,9 +67,9 @@ APP_BASE_URL=https://${DOMAIN}
 SESSION_SECRET=change-me-long-random
 DEVICE_TOKEN_SECRET=change-me-long-random
 DEVICE_TOKEN_TTL_DAYS=30
-# Datenbank: LITERAL eintragen (kein ${...}), z. B. postgres://office:change-me@db:5432/office_buddy;
-# bei eigener externer Postgres hier auf deren Host zeigen (z. B. host.docker.internal:5432)
-DATABASE_URL=postgres://office:change-me@db:5432/office_buddy
+# DB zum db-Service des Compose: laeuft ueber PG*-Env-Vars (docker-compose.yml) — hier nichts setzen.
+# DATABASE_URL nur fuer EXTERNE Postgres (literal, ohne ${...}, Sonderzeichen URL-kodieren):
+#DATABASE_URL=postgres://office:geheim@host.docker.internal:5432/office_buddy
 
 # --- Nur für erweitertes Compose: OIDC via Authentik (id.${DOMAIN}) ---
 OIDC_ISSUER=https://id.${DOMAIN}/application/o/office-buddy/

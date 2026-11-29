@@ -30,9 +30,9 @@ cd /opt/office-buddy
 git clone https://github.com/Holocrafted/office-buddy.git . && git checkout build   # liefert docker-compose.yml (nur App) + .env.example
 cp .env.example .env   # anpassen — komplettes Beispiel siehe README.md
 # .env-Kern: DOMAIN, AUTH_MODE=local (erster Test), APP_PORT, APP_BASE_URL,
-# SESSION_SECRET, DEVICE_TOKEN_SECRET, APP_POSTGRES_PASSWORD,
-# DATABASE_URL — WICHTIG: literal eintragen ohne ${...} (env_file wird nicht interpoliert),
-# z. B. postgres://office:<passwort>@db:5432/office_buddy; bei externer Postgres deren Host
+# SESSION_SECRET, DEVICE_TOKEN_SECRET, APP_POSTGRES_PASSWORD
+# (DB zum Compose-db-Service laeuft ueber PG*-Env-Vars aus der compose — DATABASE_URL nur
+#  fuer externe Postgres setzen, dann literal ohne ${...}, Sonderzeichen URL-kodieren)
 # APP_IMAGE nur setzen zum Pinnen/Rollback (Default in compose: ghcr.io/holocrafted/office-buddy/server:latest)
 # Voraussetzungen: docker + compose-Plugin, curl
 ```
