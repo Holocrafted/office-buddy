@@ -1,5 +1,6 @@
 /*
- * species.js — 3 Spezies + je 4 Farbvarianten + Decay-Modifikatoren (UMD).
+ * species.js — 4 Spezies + je 4 Farbvarianten + Decay-Modifikatoren (UMD).
+ * Erste Spezies (Alpha-Default): Schleim — farbiger Quadrat-Slime mit lächelndem Gesicht.
  */
 (function (root, factory) {
   const api = factory();
@@ -9,6 +10,13 @@
   'use strict';
 
   const SPECIES = {
+    schleim: {
+      id: 'schleim',
+      name: 'Schleim',
+      type: 'slime',
+      colors: ['#5fd35f', '#3ecf8e', '#4fc3f7', '#b388ff'],
+      decayModifier: 1.0,
+    },
     spross: {
       id: 'spross',
       name: 'Spross',

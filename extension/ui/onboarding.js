@@ -2,9 +2,18 @@
 (function () {
   'use strict';
 
-  /* global OfficeBuddySpecies, OfficeBuddyApi, chrome */
+  /* global OfficeBuddySpecies, OfficeBuddyApi, OfficeBuddyRender, chrome */
 
   let selectedColor = null;
+
+  function drawPreview() {
+    OfficeBuddyRender.drawCompanion(document.getElementById('preview'), {
+      speciesId: document.getElementById('species').value,
+      color: selectedColor,
+      mood: 'happy',
+      frame: 0,
+    });
+  }
 
   function fillSpecies() {
     const sel = document.getElementById('species');
@@ -14,8 +23,9 @@
       opt.textContent = sp.name + ' (' + sp.type + ')';
       sel.appendChild(opt);
     }
-    sel.addEventListener('change', fillSwatches);
+    sel.addEventListener('change', () => { fillSwatches(); drawPreview(); });
     fillSwatches();
+    drawPreview();
   }
 
   function fillSwatches() {
@@ -31,6 +41,7 @@
         selectedColor = color;
         box.querySelectorAll('.swatch').forEach((s) => s.classList.remove('selected'));
         el.classList.add('selected');
+        drawPreview();
       });
       box.appendChild(el);
     }

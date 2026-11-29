@@ -31,8 +31,9 @@
     document.getElementById('mood').textContent = 'Stimmung: ' + c.mood;
     renderStats(c.stats);
     let frame = 0;
+    const el = document.getElementById('buddy');
     const tickAnim = () => {
-      OfficeBuddyRender.drawCompanion(document.getElementById('buddy'), c.color, c.mood, frame++);
+      OfficeBuddyRender.drawCompanion(el, { speciesId: c.speciesId, color: c.color, mood: c.mood, frame: frame++ });
       setTimeout(tickAnim, 250);
     };
     tickAnim();
