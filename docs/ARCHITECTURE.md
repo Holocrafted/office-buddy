@@ -21,6 +21,8 @@
    compose: traefik, app, db (Postgres), authentik-server/worker/db/redis
 ```
 
+Hinweis: die ausgelieferte `docker-compose.yml` enthält nur die App (GHCR-Image, Default `latest`); das erweiterte Compose mit Traefik/Postgres/Authentik ist als Beispiel in der README dokumentiert.
+
 ## Auth — zwei gleichwertige Modi
 
 1. **OIDC via Authentik** (`AUTH_MODE=oidc|both`): Authorization Code Flow, Session-Cookie. Issuer: `https://id.<domain>/application/o/office-buddy/`.
