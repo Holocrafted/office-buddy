@@ -96,6 +96,60 @@ test('POST /api/auth/login → ok', async () => {
   assert(r.json.ok === true, 'ok');
 });
 
+test('GET /api/species → 200, schleim erste Spezies mit 4 Farben', async () => {
+  const r = await anon('/api/species');
+  assertEq(r.status, 200, 'status');
+  assertEq(r.json.species.length, 4, '4 Spezies');
+  assertEq(r.json.species[0].id, 'schleim', 'schleim zuerst');
+  assertEq(r.json.species[0].colors.length, 4, '4 Farben');
+});
+
+test('GET /api/me ohne Session → 401', async () => {
+  const r = await anon('/api/me');
+  assertEq(r.status, 401, 'status');
+});
+
+test('POST /api/companion ohne Session → 401', async () => {
+  const r = await anon('/api/companion', { method: 'POST', body: { name: 'X', speciesId: 'schleim', color: '#5fd35f' } });
+  assertEq(r.status, 401, 'status');
+});
+
+test('POST /api/companion: Validierung → 400 bei schlechter Spezies/Farbe/Name', async () => {
+  let r = await web('/api/companion', { method: 'POST', body: { name: 'X', speciesId: 'egal', color: '#5fd35f' } });
+  assertEq(r.status, 400, 'bad species');
+  r = await web('/api/companion', { method: 'POST', body: { name: 'X', speciesId: 'schleim', color: '#ff0000' } });
+  assertEq(r.status, 400, 'bad color');
+  r = await web('/api/companion', { method: 'POST', body: { name: '', speciesId: 'schleim', color: '#5fd35f' } });
+  assertEq(r.status, 400, 'bad name');
+});
+
+test('POST /api/companion valide → ok, Defaults (Level 1, XP 0, Stats 100, mood happy)', async () => {
+  const r = await web('/api/companion', { method: 'POST', body: { name: 'WebBuddy', speciesId: 'schleim', color: '#5fd35f' } });
+  assertEq(r.status, 200, 'status ' + JSON.stringify(r.json));
+  assert(r.json.ok === true, 'ok');
+  assertEq(r.json.companion.name, 'WebBuddy', 'name');
+  assertEq(r.json.companion.level, 1, 'level 1');
+  assertEq(r.json.companion.xp, 0, 'xp 0');
+  assertEq(r.json.companion.stats.hydration, 100, 'stats default');
+  assertEq(r.json.companion.mood, 'happy', 'mood happy');
+});
+
+test('GET /api/me → Companion sichtbar + User', async () => {
+  const r = await web('/api/me');
+  assertEq(r.status, 200, 'status');
+  assertEq(r.json.companion.name, 'WebBuddy', 'companion name');
+  assert(r.json.user && r.json.user.displayName === 'itest_user', 'user displayName');
+});
+
+test('POST /api/companion erneut (Rename + Farbe) → Stats/Level bleiben erhalten', async () => {
+  const r = await web('/api/companion', { method: 'POST', body: { name: 'WebBuddy2', speciesId: 'schleim', color: '#4fc3f7' } });
+  assertEq(r.status, 200, 'status');
+  assertEq(r.json.companion.name, 'WebBuddy2', 'neuer Name');
+  assertEq(r.json.companion.color, '#4fc3f7', 'neue Farbe');
+  assertEq(r.json.companion.stats.hydration, 100, 'stats erhalten');
+  assertEq(r.json.companion.level, 1, 'level erhalten');
+});
+
 test('POST /api/pairing/claim ohne Session → 401', async () => {
   const r = await anon('/api/pairing/claim', { method: 'POST', body: { token: 'egal' } });
   assertEq(r.status, 401, 'status');
@@ -141,6 +195,15 @@ test('GET /api/pairing/poll → Device-JWT (einmalig lieferbar)', async () => {
 test('GET /api/pairing/poll zweites Mal → 410 already delivered', async () => {
   const r = await anon('/api/pairing/poll?token=' + test.token);
   assertEq(r.status, 410, 'status');
+});
+
+test('GET /api/sync?since=0 (Device) → Web-Companion wird an die Extension geliefert', async () => {
+  const r = await anon('/api/sync?since=0', { auth: deviceTokenValue });
+  assertEq(r.status, 200, 'status');
+  assertEq(r.json.changed, true, 'changed');
+  assertEq(r.json.data.name, 'WebBuddy2', 'Companion-Name im Sync');
+  assertEq(r.json.data.speciesId, 'schleim', 'speciesId');
+  assertEq(r.json.data.color, '#4fc3f7', 'color');
 });
 
 test('POST /api/sync Whitelist-Payload → ok', async () => {

@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <h1>Office Buddy — Optionen</h1>
+  <h2>Server (für Pairing &amp; Sync)</h2>
+  <input type="text" id="server-url" placeholder="https://officebuddy.example.com">
+  <div class="buttons">
+    <button id="save">Speichern</button>
+  </div>
+  <p id="msg"></p>
+  <p style="font-size:12px;color:var(--muted)">
+    Beim Installieren öffnet die Extension nur dann automatisch
+    <code>&lt;serverUrl&gt;/extension/verbinden?t=…</code>, wenn hier eine Server-URL gesetzt ist.
+  </p>
+  <script src="../lib/storage.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>

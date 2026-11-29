@@ -1,26 +1,82 @@
 <!DOCTYPE html>
 <html lang="de">
-<head><meta charset="utf-8"><title>Office Buddy</title></head>
-<body style="font-family:system-ui;background:#1c1f2a;color:#e8eaf2;padding:2rem;max-width:420px">
-  <h1>Office Buddy</h1>
-  <p><a style="color:#7fc96b" href="/auth/oidc/login">Login mit Authentik (SSO)</a></p>
-  <hr style="border-color:#262a3a">
-  <h2 style="font-size:14px">Lokaler Account</h2>
-  <input id="u" placeholder="Benutzername" style="width:100%;padding:8px;margin:4px 0">
-  <input id="p" type="password" placeholder="Passwort (min. 8 Zeichen)" style="width:100%;padding:8px;margin:4px 0">
-  <button onclick="localAuth('register')" style="padding:8px 12px">Registrieren</button>
-  <button onclick="localAuth('login')" style="padding:8px 12px">Login</button>
-  <p id="msg" style="color:#e0aa66"></p>
-  <script>
-    async function localAuth(kind) {
-      const r = await fetch('/api/auth/' + kind, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: document.getElementById('u').value, password: document.getElementById('p').value })
-      });
-      const j = await r.json();
-      document.getElementById('msg').textContent = j.ok ? '✓ Erfolgreich' : (j.error || 'Fehler');
+<head>
+  <meta charset="utf-8">
+  <title>Office Buddy</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #1c1f2a; color: #e8eaf2; padding: 2rem; max-width: 460px; margin: 0 auto; }
+    h1 { font-size: 20px; } h2 { font-size: 14px; color: #9aa3b8; margin: 14px 0 6px; }
+    a { color: #7fc96b; }
+    input[type="text"], input:not([type]), select {
+      width: 100%; padding: 8px; margin: 4px 0; background: #262a3a; color: #e8eaf2;
+      border: none; border-radius: 6px; box-sizing: border-box;
     }
-  </script>
+    button { padding: 8px 12px; border: none; border-radius: 6px; background: #7fc96b; color: #10131c; font-weight: 600; cursor: pointer; margin: 4px 4px 4px 0; }
+    button.secondary { background: #262a3a; color: #e8eaf2; }
+    .msg { color: #e0aa66; font-size: 12px; min-height: 14px; }
+    canvas#buddy { display: block; margin: 8px 0; background: #262a3a; border-radius: 8px; }
+    .swatches { display: flex; gap: 6px; margin: 6px 0; }
+    .swatch { width: 28px; height: 28px; border-radius: 6px; cursor: pointer; border: 2px solid transparent; }
+    .swatch.selected { border-color: #e8eaf2; }
+    .stat { margin: 6px 0; }
+    .stat label { font-size: 11px; color: #9aa3b8; display: flex; justify-content: space-between; }
+    .bar { height: 8px; background: #262a3a; border-radius: 4px; overflow: hidden; }
+    .bar > div { height: 100%; background: #7fc96b; }
+    #moodline { text-align: left; font-size: 12px; color: #9aa3b8; margin: 4px 0; }
+    .card { background: #262a3a; border-radius: 8px; padding: 10px; margin: 8px 0; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <h1>Office Buddy</h1>
+
+  <!-- Login-Ansicht (wird versteckt, sobald eine Session besteht) -->
+  <div id="login-view">
+    <p id="sso-row"><a href="/auth/oidc/login">Login mit Authentik (SSO)</a></p>
+    <hr style="border-color:#262a3a">
+    <h2>Lokaler Account</h2>
+    <input id="u" placeholder="Benutzername">
+    <input id="p" type="password" placeholder="Passwort (min. 8 Zeichen)">
+    <div>
+      <button id="btn-register">Registrieren</button>
+      <button id="btn-login">Login</button>
+    </div>
+    <p class="msg" id="msg"></p>
+  </div>
+
+  <!-- Dashboard -->
+  <div id="app-view" style="display:none">
+    <p>Eingeloggt als <b id="who"></b> · <a href="/auth/logout">Logout</a></p>
+
+    <canvas id="buddy" width="96" height="96"></canvas>
+    <div id="moodline"></div>
+    <div id="stats"></div>
+
+    <h2>Companion einrichten / ändern</h2>
+    <input id="cname" maxlength="24" placeholder="Name deines Companions">
+    <select id="cspecies"></select>
+    <div class="swatches" id="swatches"></div>
+    <button id="save">Speichern</button>
+    <p class="msg" id="savemsg"></p>
+
+    <h2>Browser-Extension</h2>
+    <div class="card">
+      <div>Download:
+        <a href="/download/office-buddy-chrome.zip">Chrome/Edge (.zip, entpackt laden)</a> ·
+        <a href="/download/office-buddy-firefox.xpi">Firefox (.xpi)</a>
+      </div>
+      <div style="margin-top:6px">
+        Nach dem Installieren in den Extension-Optionen die Server-URL eintragen
+        (<code id="server-url-hint"></code>), dann:
+      </div>
+      <button id="btn-pair" class="secondary">Dieses Gerät mit der Extension verbinden</button>
+      <p class="msg" id="pairmsg"></p>
+      <div style="font-size:12px;color:#9aa3b8">
+        Ablauf: Tab öffnet <code>/extension/verbinden?t=…</code> (Token wird hier mit deiner Session geclaimt),
+        die Extension pollt danach <code>/api/pairing/poll</code> und erhält ein Device-Token.
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
 </body>
 </html>

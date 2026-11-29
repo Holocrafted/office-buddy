@@ -27,6 +27,7 @@ const whitelist = require('./lib/whitelist');
 const pairing = require('./lib/pairing');
 const deviceToken = require('./lib/deviceToken');
 const password = require('./lib/password');
+const species = require('./lib/species');
 
 const PORT = Number(process.env.APP_PORT || 3000);
 const BASE_URL = process.env.APP_BASE_URL || 'http://localhost:3000';
@@ -60,6 +61,10 @@ const app = express();
 app.use(express.json({ limit: '64kb' }));
 app.use(cookieSession({ name: 'ob_session', keys: [SESSION_SECRET], maxAge: 7 * 24 * 60 * 60 * 1000 }));
 app.use(express.static(path.join(__dirname, 'web')));
+// Extension-Downloads (werden von scripts/pack-extensions.sh nach web/download/ gebaut)
+app.use('/download', express.static(path.join(__dirname, 'web', 'download'), {
+  setHeaders: (res) => res.setHeader('Content-Disposition', 'attachment'),
+}));
 
 const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
@@ -236,6 +241,47 @@ app.get('/api/sync', requireDeviceToken, wrap(async (req, res) => {
   const row = await db.query('SELECT data, updated_at FROM sync_state WHERE user_id = $1', [Number(req.device.userId)]);
   if (row.rows.length === 0 || row.rows[0].updated_at <= since) return res.json({ ok: true, changed: false });
   res.json({ ok: true, changed: true, updatedAt: row.rows[0].updated_at, data: JSON.parse(row.rows[0].data) });
+}));
+
+/* ---------- Spezies + Companion-Profil (Web-Setup, Session) ---------- */
+app.get('/api/species', (req, res) => {
+  res.json({ ok: true, species: species.listSpecies() });
+});
+
+app.get('/api/me', requireSession, wrap(async (req, res) => {
+  const u = await db.query('SELECT id, display_name FROM users WHERE id = $1', [req.session.userId]);
+  const s = await db.query('SELECT data FROM sync_state WHERE user_id = $1', [req.session.userId]);
+  res.json({
+    ok: true,
+    user: u.rows[0] ? { id: u.rows[0].id, displayName: u.rows[0].display_name } : null,
+    companion: s.rows.length > 0 ? JSON.parse(s.rows[0].data) : null,
+  });
+}));
+
+// Companion anlegen/aendern (Name, Spezies, Farbe). Wird in sync_state gespeichert —
+// die Extension holt es sich beim Sync (Whitelist-Keys) ab. Stats/Level/XP bleiben erhalten.
+app.post('/api/companion', requireSession, wrap(async (req, res) => {
+  const v = species.validateCompanionProfile(req.body);
+  if (!v.ok) return res.status(400).json({ ok: false, error: v.error });
+  const now = Date.now();
+  const row = await db.query('SELECT data FROM sync_state WHERE user_id = $1', [req.session.userId]);
+  const existing = row.rows.length > 0 ? JSON.parse(row.rows[0].data) : {};
+  const companion = Object.assign(
+    {
+      level: 1,
+      xp: 0,
+      stats: { hydration: 100, focus: 100, energy: 100, happiness: 100 },
+      mood: 'happy',
+    },
+    whitelist.filterSyncPayload(existing),
+    v.value
+  );
+  await db.query(
+    `INSERT INTO sync_state (user_id, data, updated_at) VALUES ($1, $2, $3)
+     ON CONFLICT (user_id) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
+    [req.session.userId, JSON.stringify(companion), now]
+  );
+  res.json({ ok: true, companion, updatedAt: now });
 }));
 
 /* ---------- Geräte verwalten ---------- */
