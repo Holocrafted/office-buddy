@@ -50,7 +50,16 @@ curl -fsS "http://127.0.0.1:${APP_PORT:-3000}/health"    # -> {"ok":true,...}
 docker compose ps
 ```
 
-Läuft auf dem Server bereits ein eigener Reverse Proxy (z. B. Traefik), kann die App daran angehängt werden — die nötigen Labels stehen im erweiterten Compose in der README. Ohne eigenen Proxy ist die App über `ports: ${APP_PORT:-3000}:3000` erreichbar.
+Läuft auf dem Server bereits ein eigener Traefik (Docker-Provider aktiv, externes Netzwerk `web`), nutzt du den Override `docker-compose.traefik.yml`:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.traefik.yml pull app
+docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d
+set -a; . ./.env; set +a
+curl -fsS "https://${DOMAIN}/health"
+```
+
+Der Override hängt nur die App an das Netzwerk `web` und setzt die Traefik-Labels (`Host(\`${DOMAIN}\`)`, `entrypoints=websecure`, `tls.certresolver=${TRAEFIK_CERTRESOLVER:-le}` — Resolver-Namen ggf. in der `.env` anpassen). Ohne eigenen Proxy ist die App über `ports: ${APP_PORT:-3000}:3000` erreichbar.
 
 ## DB-Backup
 

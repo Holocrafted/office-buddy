@@ -33,9 +33,21 @@ die DB läuft als eigener Container im Volume `app_db`. Reverse Proxy kommt vom 
 cd /opt/office-buddy            # enthält docker-compose.yml + .env
 cp .env.example .env            # anpassen, siehe Beispiel unten
 docker compose pull app
-docker compose up -d --no-build
+docker compose up -d
 docker image prune -f
 curl -fsS "http://127.0.0.1:${APP_PORT:-3000}/health"    # -> {"ok":true,...}
+```
+
+### Mit bereits laufendem Traefik (externes Netzwerk `web`)
+
+Liegt auf dem Server schon ein Traefik mit Docker-Provider und dem Netzwerk `web`, hängt die App
+über den Override `docker-compose.traefik.yml` daran (Router `Host(\`${DOMAIN}\`)`, TLS via
+`certresolver=${TRAEFIK_CERTRESOLVER:-le}`):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.traefik.yml pull app
+docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d
+curl -fsS "https://${DOMAIN}/health"    # nach . ./.env
 ```
 
 ### .env-Beispiel
