@@ -10,6 +10,15 @@ services:
     restart: unless-stopped
     env_file:
       - .env
+    environment:
+      # DB-Verbindung als diskrete PG-Vars — compose interpoliert sie aus der .env;
+      # so sind Sonderzeichen im Passwort unproblematisch (kein URL-Parsing noetig).
+      # DATABASE_URL (aus .env via env_file) gewinnt, falls gesetzt — nur fuer externe DB.
+      PGHOST: db
+      PGPORT: "5432"
+      PGUSER: ${POSTGRES_USER:-office}
+      PGPASSWORD: ${APP_POSTGRES_PASSWORD:?APP_POSTGRES_PASSWORD fehlt in .env}
+      PGDATABASE: ${POSTGRES_DB:-office_buddy}
     depends_on:
       - db
     # Kein ports-Mapping: die App ist nur ueber Traefik erreichbar.

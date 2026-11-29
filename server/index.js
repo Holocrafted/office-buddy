@@ -253,7 +253,7 @@ app.use((err, req, res, next) => {
 /* ---------- Start ---------- */
 async function start(options) {
   const opts = options || {};
-  db = await openDb(opts.databaseUrl || process.env.DATABASE_URL || 'postgres://office:office@localhost:5432/office_buddy');
+  db = await openDb(opts.databaseUrl || process.env.DATABASE_URL || undefined);
   const port = opts.port !== undefined ? Number(opts.port) : PORT;
   const server = app.listen(port, () => console.log('office-buddy server on :' + port + ' (auth: ' + AUTH_MODE + ')'));
   return { server, db };
