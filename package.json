@@ -4,6 +4,8 @@
   "private": true,
   "description": "Pixeliger Office-Companion im Tamagotchi-Stil (MV3 Browser-Extension, lokal-first)",
   "scripts": {
-    "test": "node tests/run-tests.js"
+    "test": "node tests/run-tests.js",
+    "test:server": "node tests/server-tests.js",
+    "test:all": "node tests/run-tests.js && node tests/server-tests.js"
   }
 }

@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="de">
+<head><meta charset="utf-8"><title>Office Buddy verbinden</title></head>
+<body style="font-family:system-ui;background:#1c1f2a;color:#e8eaf2;padding:2rem">
+  <h1>Extension verbinden</h1>
+  <p id="status">Verbinde…</p>
+  <script>
+    const token = new URLSearchParams(location.search).get('t');
+    fetch('/api/pairing/claim', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token })
+    }).then(async (r) => {
+      const j = await r.json();
+      document.getElementById('status').textContent = j.ok
+        ? '✓ Verbunden! Die Extension kann jetzt synchronisieren.'
+        : 'Fehler: ' + (j.error || r.status);
+    });
+  </script>
+</body>
+</html>

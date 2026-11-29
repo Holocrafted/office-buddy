@@ -1,0 +1,94 @@
+/*
+ * tests/server-tests.js — Phase-2-Server-Tests (npm run test:server).
+ * Reine Lib-Module: whitelist, pairing, deviceToken.
+ */
+'use strict';
+
+const whitelist = require('../server/lib/whitelist.js');
+const pairing = require('../server/lib/pairing.js');
+const deviceToken = require('../server/lib/deviceToken.js');
+
+const tests = [];
+function test(name, fn) { tests.push({ name, fn }); }
+function assert(cond, msg) { if (!cond) throw new Error(msg); }
+
+/* ---------- whitelist ---------- */
+
+test('whitelist: nur whitelistete Keys passieren', () => {
+  const v = whitelist.validateSyncPayload({
+    name: 'Momo', speciesId: 'wolke', color: '#bcd6f7', level: 3, xp: 150,
+    stats: { hydration: 80, focus: 90, energy: 70, happiness: 60 },
+  });
+  assert(v.ok, 'valider Payload ok');
+  assert(JSON.stringify(Object.keys(v.filtered).sort()) === JSON.stringify(whitelist.SYNC_WHITELIST.slice().sort()), 'genau die 6 Keys');
+});
+
+test('whitelist: moodLog / burn / ics / reminders werden abgelehnt', () => {
+  const v = whitelist.validateSyncPayload({ name: 'x', xp: 1, moodLog: [{}], burnText: ' geheim ', ics: 'x', reminders: {} });
+  assert(!v.ok, 'muss ablehnen');
+  assert(JSON.stringify(v.rejected.sort()) === JSON.stringify(['burnText', 'ics', 'moodLog', 'reminders']), 'rejected listet verbotene Keys');
+  assert(v.filtered.moodLog === undefined && v.filtered.burnText === undefined, 'verbotene Keys nicht im gefilterten Objekt');
+});
+
+/* ---------- pairing ---------- */
+
+test('pairing: Token ist 5 Min gültig und einmalig claimbar', () => {
+  const t0 = 1_000_000;
+  const p = pairing.createPairingToken(t0);
+  assert(pairing.TTL_MS === 5 * 60 * 1000, 'TTL = 5 Min');
+  assert(pairing.isClaimable(p, t0 + 1000), 'sofort claimbar');
+  assert(pairing.claim(p, t0 + 1000) !== null, 'erster Claim ok');
+  assert(pairing.claim(p, t0 + 2000) === null, 'zweiter Claim abgelehnt (einmalig)');
+  assert(!pairing.isClaimable(p, t0 + pairing.TTL_MS + 1), 'nach 5 Min abgelaufen');
+});
+
+test('pairing: Device-Token wird genau einmal ausgeliefert', () => {
+  const t0 = 2_000_000;
+  const p = pairing.createPairingToken(t0);
+  pairing.claim(p, t0 + 10);
+  assert(!pairing.isDeliverable(p, t0 + 20) === false, 'nach Claim deliverable');
+  assert(pairing.isDeliverable(p, t0 + 20), 'deliverable nach claim');
+  assert(pairing.markDelivered(p, t0 + 30) !== null, 'erste Lieferung ok');
+  assert(pairing.markDelivered(p, t0 + 40) === null, 'zweite Lieferung abgelehnt');
+});
+
+/* ---------- deviceToken ---------- */
+
+test('deviceToken: sign/verify Roundtrip mit Scope sync', () => {
+  const secret = 'test-secret';
+  const now = Date.now();
+  const issued = deviceToken.issueToken(42, secret, now);
+  const v = deviceToken.verifyToken(issued.token, secret, now + 1000);
+  assert(v.ok, 'verify ok');
+  assert(v.userId === '42', 'sub = userId');
+  assert(v.jti === issued.jti, 'jti stimmt');
+});
+
+test('deviceToken: falsches Secret / abgelaufen / revoked werden abgelehnt', () => {
+  const secret = 's1';
+  const now = Date.now();
+  const issued = deviceToken.issueToken(7, secret, now);
+  assert(!deviceToken.verifyToken(issued.token, 'anderes-secret', now).ok, 'falsches Secret abgelehnt');
+  assert(!deviceToken.verifyToken(issued.token, secret, now + 31 * 24 * 3600 * 1000).ok, 'abgelaufen abgelehnt');
+  assert(!deviceToken.verifyToken(issued.token, secret, now, [issued.jti]).ok, 'revoked abgelehnt');
+  assert(!deviceToken.verifyToken('a.b.c', secret, now).ok, 'malformed abgelehnt');
+});
+
+/* ---------- Runner ---------- */
+
+(async () => {
+  let passed = 0;
+  for (const t of tests) {
+    try {
+      await t.fn();
+      passed++;
+      console.log('  ✓ ' + t.name);
+    } catch (e) {
+      console.log('  ✗ ' + t.name + ' — ' + e.message);
+      process.exitCode = 1;
+    }
+  }
+  console.log('');
+  console.log(passed + '/' + tests.length + ' Server-Tests bestanden');
+  if (passed !== tests.length) process.exit(1);
+})();

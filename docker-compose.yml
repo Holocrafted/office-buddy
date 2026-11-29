@@ -1,0 +1,72 @@
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    environment:
+      - DOMAIN=${DOMAIN:?DOMAIN fehlt in .env}
+    depends_on:
+      - app
+      - authentik-server
+
+  app:
+    build: ./server
+    restart: unless-stopped
+    expose:
+      - "3000"
+    volumes:
+      - app_data:/data
+    env_file:
+      - .env
+
+  authentik-server:
+    image: ghcr.io/goauthentik/server:2025.8
+    restart: unless-stopped
+    expose:
+      - "9000"
+    command: server
+    env_file:
+      - .env
+    volumes:
+      - authentik_media:/media
+    depends_on:
+      - authentik-db
+      - authentik-redis
+
+  authentik-worker:
+    image: ghcr.io/goauthentik/server:2025.8
+    restart: unless-stopped
+    command: worker
+    env_file:
+      - .env
+    depends_on:
+      - authentik-db
+      - authentik-redis
+
+  authentik-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - authentik_db:/var/lib/postgresql/data
+
+  authentik-redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - authentik_redis:/data
+
+volumes:
+  caddy_data:
+  caddy_config:
+  app_data:
+  authentik_media:
+  authentik_db:
+  authentik_redis:
