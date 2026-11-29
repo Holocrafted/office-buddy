@@ -30,8 +30,8 @@ git clone https://github.com/Holocrafted/office-buddy.git . && git checkout buil
 cp .env.example .env   # anpassen — komplettes Beispiel siehe README.md
 # .env-Kern: DOMAIN, AUTH_MODE=local (erster Test), APP_PORT, APP_BASE_URL,
 # SESSION_SECRET, DEVICE_TOKEN_SECRET, APP_POSTGRES_PASSWORD,
-# DATABASE_URL (Default: postgres://office:${APP_POSTGRES_PASSWORD}@db:5432/office_buddy —
-# bei eigener externer Postgres hier auf deren Host zeigen, z. B. host.docker.internal)
+# DATABASE_URL — WICHTIG: literal eintragen ohne ${...} (env_file wird nicht interpoliert),
+# z. B. postgres://office:<passwort>@db:5432/office_buddy; bei externer Postgres deren Host
 # APP_IMAGE nur setzen zum Pinnen/Rollback (Default in compose: ghcr.io/holocrafted/office-buddy/server:latest)
 # Voraussetzungen: docker + compose-Plugin, curl
 ```
@@ -62,7 +62,7 @@ set -a; . ./.env; set +a
 curl -fsS "https://${DOMAIN}/health"
 ```
 
-Der Override hängt nur die App an das Netzwerk `web` und setzt die Traefik-Labels (`Host(\`${DOMAIN}\`)`, `entrypoints=websecure`, `tls.certresolver=${TRAEFIK_CERTRESOLVER:-le}` — Resolver-Namen ggf. in der `.env` anpassen). Ohne eigenen Proxy ist die App über `ports: ${APP_PORT:-3000}:3000` erreichbar.
+Der Override hängt nur die App an das Netzwerk `web` und setzt die Traefik-Labels (`Host(\`${DOMAIN}\`)`, `entrypoints=websecure`, `tls.certresolver=${TRAEFIK_CERTRESOLVER:-le}` — Resolver-Namen ggf. in der `.env` anpassen). Ohne eigenen Proxy kannst du in `docker-compose.yml` temporär `ports: - "${APP_PORT:-3000}:${APP_PORT:-3000}"` eintragen (Host-Port muss frei sein).
 
 ## DB-Backup
 
@@ -73,7 +73,7 @@ docker compose exec -T db pg_dump -U "${POSTGRES_USER:-office}" "${POSTGRES_DB:-
 ## Smoke-Test gegen den Live-Server
 
 ```bash
-BASE="https://${DOMAIN}" node scripts/smoke-test.js    # bzw. http://127.0.0.1:${APP_PORT:-3000}
+BASE="https://${DOMAIN}" node scripts/smoke-test.js    # lokal ohne Proxy: erst ports-Mapping temporär aktivieren, dann BASE=http://127.0.0.1:${APP_PORT:-3000}
 ```
 
 ## Rollback
