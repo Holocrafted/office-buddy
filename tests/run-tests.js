@@ -145,7 +145,7 @@ test('render: slimeCells — 32×32-Pixel-Sprite mit Body/Augen/Glanz/Mund je Mo
     types[c.type] = true;
     assert(c.x >= 0 && c.x < Render.GRID && c.y >= 0 && c.y < Render.GRID, 'Zelle im ' + Render.GRID + '×' + Render.GRID + '-Gitter');
   }
-  assert(types.fill && types.outline && types.eye && types.glint && types.highlight, 'fill/outline/eye/glint/highlight vorhanden');
+  assert(types.fill && types.outline && types.eye && types.glint && types.highlight && types.blush && types.shade, 'fill/outline/eye/glint/highlight/blush/shade vorhanden');
   const mouthHappy = happy.filter((c) => c.type === 'mouth').map((c) => c.x + ',' + c.y).sort().join(' ');
   const mouthSad = Render.slimeCells('sad', false).filter((c) => c.type === 'mouth').map((c) => c.x + ',' + c.y).sort().join(' ');
   assert(mouthHappy.length > 0 && mouthSad.length > 0, 'Mund-Pixel vorhanden');
@@ -177,6 +177,7 @@ test('render: Tier-Sprite-Masken (fuchs/eevee/katze) valide 32×32 mit Augen + M
       assert(c.x >= 0 && c.x < Render.GRID && c.y >= 0 && c.y < Render.GRID, id + ': Zelle im Gitter');
     }
     assert(types.outline && types.fill && types.eye && types.mouth, id + ': outline/fill/eye/mouth vorhanden');
+    assert(types.shade, id + ': shade (Boden) vorhanden');
     const mHappy = Render.spriteCells(id, 'happy', false).filter((c) => c.type === 'mouth').map((c) => c.x + ',' + c.y).sort().join(' ');
     const mSad = Render.spriteCells(id, 'sad', false).filter((c) => c.type === 'mouth').map((c) => c.x + ',' + c.y).sort().join(' ');
     assert(mHappy.length > 0 && mHappy !== mSad, id + ': smile ≠ frown');
