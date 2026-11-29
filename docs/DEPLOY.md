@@ -15,7 +15,7 @@ Jeder gepushte Build bekommt **immer** den Tag `latest` — plus:
 | `sha-<hash>` | jeder Build (exakter Commit) |
 | `vX.Y.Z`, `vX.Y` | bei Git-Tag `v*` |
 
-Image: `ghcr.io/<owner>/office-buddy/server` (z. B. `ghcr.io/Holocrafted/office-buddy/server:latest`)
+Image: `ghcr.io/<owner>/office-buddy/server` (z. B. `ghcr.io/holocrafted/office-buddy/server:latest`)
 
 Bauen ausgelöst durch: Push auf `main`, Tag `v*`, oder manuell via Actions → Docker-Image → Run workflow. Bei PRs läuft nur ein Build-Check ohne Push.
 
@@ -32,7 +32,7 @@ cp .env.example .env   # anpassen — komplettes Beispiel siehe README.md
 # SESSION_SECRET, DEVICE_TOKEN_SECRET, APP_POSTGRES_PASSWORD,
 # DATABASE_URL (Default: postgres://office:${APP_POSTGRES_PASSWORD}@db:5432/office_buddy —
 # bei eigener externer Postgres hier auf deren Host zeigen, z. B. host.docker.internal)
-# APP_IMAGE nur setzen zum Pinnen/Rollback (Default in compose: ghcr.io/Holocrafted/office-buddy/server:latest)
+# APP_IMAGE nur setzen zum Pinnen/Rollback (Default in compose: ghcr.io/holocrafted/office-buddy/server:latest)
 # Voraussetzungen: docker + compose-Plugin, curl
 ```
 
@@ -75,7 +75,7 @@ BASE="https://${DOMAIN}" node scripts/smoke-test.js    # bzw. http://127.0.0.1:$
 
 ## Rollback
 
-Alten Tag deployen — in der `.env` z. B. `APP_IMAGE=ghcr.io/Holocrafted/office-buddy/server:sha-<hash>` oder `...:v0.2.0` setzen und die Deploy-Befehle oben wiederholen.
+Alten Tag deployen — in der `.env` z. B. `APP_IMAGE=ghcr.io/holocrafted/office-buddy/server:sha-<hash>` oder `...:v0.2.0` setzen und die Deploy-Befehle oben wiederholen.
 
 ## Hinweise
 
