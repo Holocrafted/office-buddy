@@ -1,35 +1,50 @@
 services:
-  caddy:
-    image: caddy:2-alpine
+  traefik:
+    image: traefik:v3.1
     restart: unless-stopped
+    command:
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.websecure.address=:443"
+      - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
+      - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
+      - "--certificatesresolvers.le.acme.tlschallenge=true"
+      - "--certificatesresolvers.le.acme.email=admin@${DOMAIN:?DOMAIN fehlt in .env}"
+      - "--certificatesresolvers.le.acme.storage=/letsencrypt/acme.json"
     ports:
       - "80:80"
       - "443:443"
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    environment:
-      - DOMAIN=${DOMAIN:?DOMAIN fehlt in .env}
-    depends_on:
-      - app
-      - authentik-server
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - traefik_le:/letsencrypt
 
   app:
     build: ./server
     restart: unless-stopped
-    expose:
-      - "3000"
-    volumes:
-      - app_data:/data
     env_file:
       - .env
+    depends_on:
+      - db
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.app.rule=Host(`${DOMAIN}`)"
+      - "traefik.http.routers.app.entrypoints=websecure"
+      - "traefik.http.routers.app.tls.certresolver=le"
+      - "traefik.http.services.app.loadbalancer.server.port=3000"
+
+  # Primäre Datenspeicherlösung (Phase 2+): Postgres.
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - app_db:/var/lib/postgresql/data
 
   authentik-server:
     image: ghcr.io/goauthentik/server:2025.8
     restart: unless-stopped
-    expose:
-      - "9000"
     command: server
     env_file:
       - .env
@@ -38,6 +53,12 @@ services:
     depends_on:
       - authentik-db
       - authentik-redis
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.authentik.rule=Host(`id.${DOMAIN}`)"
+      - "traefik.http.routers.authentik.entrypoints=websecure"
+      - "traefik.http.routers.authentik.tls.certresolver=le"
+      - "traefik.http.services.authentik.loadbalancer.server.port=9000"
 
   authentik-worker:
     image: ghcr.io/goauthentik/server:2025.8
@@ -64,9 +85,8 @@ services:
       - authentik_redis:/data
 
 volumes:
-  caddy_data:
-  caddy_config:
-  app_data:
+  traefik_le:
+  app_db:
   authentik_media:
   authentik_db:
   authentik_redis:

@@ -1,93 +1,141 @@
 /*
  * index.js — Office Buddy Server (Phase 2).
- * Express + OIDC (Authentik) + Pairing + Whitelist-Sync (SQLite).
+ * Express + Postgres. Auth: dual — OIDC via Authentik UND/OR interne Benutzerverwaltung
+ * (Argon2id), umschaltbar via AUTH_MODE=oidc|local|both (Default: both).
  *
  * Routen:
  *   GET  /health
- *   GET  /auth/login | /auth/callback | /auth/logout        (OIDC via Authentik)
+ *   OIDC:    GET /auth/oidc/login | /auth/oidc/callback | /auth/logout
+ *   Lokal:   POST /api/auth/register | /api/auth/login     { username, password }
  *   GET  /extension/verbinden?t=<token>                     (Pairing-Seite)
- *   POST /api/pairing/claim        { token }                (Session nötig, claimt Token)
+ *   POST /api/pairing/claim        { token }                (Session nötig)
+ *   POST /api/pairing/register                             (legt one-time Token an)
  *   GET  /api/pairing/poll?token=                           (liefert Device-Token einmalig)
- *   POST /api/sync                 (Bearer Device-Token, Whitelist serverseitig)
- *   GET  /api/sync?since=<ts>      (Bearer Device-Token, Delta via updatedAt)
- *   GET  /api/devices              (Session, Geräte widerrufen: POST /api/devices/revoke {jti})
+ *   POST /api/sync                 (Bearer Device-Token, serverseitige Whitelist)
+ *   GET  /api/sync?since=<ts>      (Bearer Device-Token, Delta via updated_at)
+ *   GET  /api/devices | POST /api/devices/revoke {jti}     (Session)
  */
 'use strict';
 
 const path = require('path');
+const crypto = require('crypto');
 const express = require('express');
 const cookieSession = require('cookie-session');
-const { Issuer } = require('openid-client');
 
 const { openDb } = require('./db');
 const whitelist = require('./lib/whitelist');
 const pairing = require('./lib/pairing');
 const deviceToken = require('./lib/deviceToken');
+const password = require('./lib/password');
 
 const PORT = Number(process.env.APP_PORT || 3000);
 const BASE_URL = process.env.APP_BASE_URL || 'http://localhost:3000';
 const SESSION_SECRET = process.env.SESSION_SECRET || 'dev-only-secret';
 const DEVICE_SECRET = process.env.DEVICE_TOKEN_SECRET || 'dev-only-device-secret';
 const TOKEN_TTL_SECONDS = Number(process.env.DEVICE_TOKEN_TTL_DAYS || 30) * 24 * 60 * 60;
+const AUTH_MODE = (process.env.AUTH_MODE || 'both').toLowerCase(); // oidc | local | both
+const OIDC_ENABLED = AUTH_MODE === 'oidc' || AUTH_MODE === 'both';
+const LOCAL_ENABLED = AUTH_MODE === 'local' || AUTH_MODE === 'both';
 
-const db = openDb(process.env.SQLITE_PATH || path.join(__dirname, 'office-buddy.db'));
-const app = express();
-app.use(express.json({ limit: '64kb' }));
-app.use(cookieSession({ name: 'ob_session', keys: [SESSION_SECRET], maxAge: 7 * 24 * 60 * 60 * 1000 }));
-app.use(express.static(path.join(__dirname, 'web')));
-
+let db;
 let oidcClient = null;
+
 async function getOidcClient() {
   if (oidcClient) return oidcClient;
+  const { Issuer } = require('openid-client');
   const issuer = await Issuer.discover(process.env.OIDC_ISSUER);
   oidcClient = new issuer.Client({
     client_id: process.env.OIDC_CLIENT_ID,
     client_secret: process.env.OIDC_CLIENT_SECRET,
-    redirect_uris: [BASE_URL + '/auth/callback'],
+    redirect_uris: [BASE_URL + '/auth/oidc/callback'],
     response_types: ['code'],
   });
   return oidcClient;
 }
 
+const app = express();
+app.use(express.json({ limit: '64kb' }));
+app.use(cookieSession({ name: 'ob_session', keys: [SESSION_SECRET], maxAge: 7 * 24 * 60 * 60 * 1000 }));
+app.use(express.static(path.join(__dirname, 'web')));
+
 /* ---------- Health ---------- */
-app.get('/health', (req, res) => res.json({ ok: true, phase: 2 }));
+app.get('/health', (req, res) => res.json({ ok: true, phase: 2, authMode: AUTH_MODE }));
 
-/* ---------- OIDC Auth ---------- */
-app.get('/auth/login', async (req, res, next) => {
-  try {
-    const client = await getOidcClient();
-    const state = require('crypto').randomBytes(16).toString('hex');
-    const nonce = require('crypto').randomBytes(16).toString('hex');
-    req.session.oidcState = state;
-    req.session.oidcNonce = nonce;
-    req.session.next = req.query.next || '/';
-    res.redirect(client.authorizationUrl({ scope: 'openid profile email', state, nonce }));
-  } catch (e) { next(e); }
-});
+/* ---------- OIDC (Authentik) ---------- */
+if (OIDC_ENABLED) {
+  app.get('/auth/oidc/login', async (req, res, next) => {
+    try {
+      const client = await getOidcClient();
+      const state = crypto.randomBytes(16).toString('hex');
+      const nonce = crypto.randomBytes(16).toString('hex');
+      req.session.oidcState = state;
+      req.session.oidcNonce = nonce;
+      req.session.next = req.query.next || '/';
+      res.redirect(client.authorizationUrl({ scope: 'openid profile email', state, nonce }));
+    } catch (e) { next(e); }
+  });
 
-app.get('/auth/callback', async (req, res, next) => {
-  try {
-    const client = await getOidcClient();
-    const params = client.callbackParams(req);
-    const tokens = await client.callback(BASE_URL + '/auth/callback', params, {
-      state: req.session.oidcState,
-      nonce: req.session.oidcNonce,
-    });
-    const userinfo = await client.userinfo(tokens);
-    const now = Date.now();
-    const existing = db.prepare('SELECT id FROM users WHERE authentik_sub = ?').get(userinfo.sub);
-    let userId;
-    if (existing) {
-      userId = existing.id;
-      db.prepare('UPDATE users SET display_name = ? WHERE id = ?').run(userinfo.name || userinfo.preferred_username || null, userId);
-    } else {
-      userId = db.prepare('INSERT INTO users (authentik_sub, display_name, created_at) VALUES (?, ?, ?)')
-        .run(userinfo.sub, userinfo.name || userinfo.preferred_username || null, now).lastInsertRowid;
+  app.get('/auth/oidc/callback', async (req, res, next) => {
+    try {
+      const client = await getOidcClient();
+      const params = client.callbackParams(req);
+      const tokens = await client.callback(BASE_URL + '/auth/oidc/callback', params, {
+        state: req.session.oidcState,
+        nonce: req.session.oidcNonce,
+      });
+      const userinfo = await client.userinfo(tokens);
+      const now = Date.now();
+      const existing = await db.query('SELECT id FROM users WHERE authentik_sub = $1', [userinfo.sub]);
+      let userId;
+      if (existing.rows.length > 0) {
+        userId = existing.rows[0].id;
+        await db.query('UPDATE users SET display_name = $1 WHERE id = $2', [userinfo.name || userinfo.preferred_username || null, userId]);
+      } else {
+        const ins = await db.query(
+          'INSERT INTO users (authentik_sub, display_name, created_at) VALUES ($1, $2, $3) RETURNING id',
+          [userinfo.sub, userinfo.name || userinfo.preferred_username || null, now]
+        );
+        userId = ins.rows[0].id;
+      }
+      req.session.userId = userId;
+      res.redirect(req.session.next || '/');
+    } catch (e) { next(e); }
+  });
+}
+
+/* ---------- Lokale Benutzerverwaltung (Argon2id) ---------- */
+if (LOCAL_ENABLED) {
+  app.post('/api/auth/register', async (req, res) => {
+    const username = String(req.body.username || '').trim();
+    const pw = String(req.body.password || '');
+    if (!/^[a-zA-Z0-9_.-]{3,32}$/.test(username)) return res.status(400).json({ ok: false, error: 'invalid username' });
+    try {
+      const hash = await password.hashPassword(pw);
+      const now = Date.now();
+      const ins = await db.query(
+        'INSERT INTO users (local_username, password_hash, display_name, created_at) VALUES ($1, $2, $3, $4) RETURNING id',
+        [username, hash, username, now]
+      );
+      req.session.userId = ins.rows[0].id;
+      res.json({ ok: true });
+    } catch (e) {
+      if (e.message && e.message.indexOf('8 characters') !== -1) return res.status(400).json({ ok: false, error: e.message });
+      if (e.code === '23505') return res.status(409).json({ ok: false, error: 'username taken' });
+      throw e;
     }
-    req.session.userId = userId;
-    res.redirect(req.session.next || '/');
-  } catch (e) { next(e); }
-});
+  });
+
+  app.post('/api/auth/login', async (req, res) => {
+    const username = String(req.body.username || '').trim();
+    const pw = String(req.body.password || '');
+    const row = await db.query('SELECT id, password_hash FROM users WHERE local_username = $1', [username]);
+    if (row.rows.length === 0) return res.status(401).json({ ok: false, error: 'invalid credentials' });
+    const ok = await password.verifyPassword(row.rows[0].password_hash, pw);
+    if (!ok) return res.status(401).json({ ok: false, error: 'invalid credentials' });
+    req.session.userId = row.rows[0].id;
+    res.json({ ok: true });
+  });
+}
 
 app.get('/auth/logout', (req, res) => {
   req.session = null;
@@ -102,85 +150,96 @@ function requireSession(req, res, next) {
 /* ---------- Pairing ---------- */
 app.get('/extension/verbinden', (req, res) => {
   if (!req.session || !req.session.userId) {
-    return res.redirect('/auth/login?next=' + encodeURIComponent('/extension/verbinden?t=' + (req.query.t || '')));
+    const next = '/extension/verbinden?t=' + encodeURIComponent(String(req.query.t || ''));
+    if (OIDC_ENABLED) return res.redirect('/auth/oidc/login?next=' + encodeURIComponent(next));
+    return res.redirect('/?login=1&next=' + encodeURIComponent(next));
   }
   res.sendFile(path.join(__dirname, 'web', 'verbinden.html'));
 });
 
-app.post('/api/pairing/claim', requireSession, (req, res) => {
-  const record = db.prepare('SELECT * FROM pairing_tokens WHERE token = ?').get(String(req.body.token || ''));
-  if (!pairing.isClaimable(record, Date.now())) {
+app.post('/api/pairing/register', (req, res) => {
+  const p = pairing.createPairingToken(Date.now());
+  db.query('INSERT INTO pairing_tokens (token, expires_at) VALUES ($1, $2)', [p.token, p.expiresAt])
+    .then(() => res.json({ ok: true, token: p.token, expiresAt: p.expiresAt }));
+});
+
+app.post('/api/pairing/claim', requireSession, async (req, res) => {
+  const now = Date.now();
+  const row = await db.query('SELECT * FROM pairing_tokens WHERE token = $1', [String(req.body.token || '')]);
+  const record = row.rows[0];
+  if (!pairing.isClaimable(record, now)) {
     return res.status(410).json({ ok: false, error: 'token invalid, expired or already claimed' });
   }
-  db.prepare('UPDATE pairing_tokens SET user_id = ?, claimed_at = ? WHERE token = ?')
-    .run(req.session.userId, Date.now(), record.token);
+  await db.query('UPDATE pairing_tokens SET user_id = $1, claimed_at = $2 WHERE token = $3', [req.session.userId, now, record.token]);
   res.json({ ok: true });
 });
 
-app.get('/api/pairing/poll', (req, res) => {
-  const record = db.prepare('SELECT * FROM pairing_tokens WHERE token = ?').get(String(req.query.token || ''));
-  if (!pairing.isDeliverable(record, Date.now())) {
-    if (record && record.deliveredAt !== null) return res.status(410).json({ ok: false, error: 'already delivered' });
+app.get('/api/pairing/poll', async (req, res) => {
+  const now = Date.now();
+  const row = await db.query('SELECT * FROM pairing_tokens WHERE token = $1', [String(req.query.token || '')]);
+  const record = row.rows[0];
+  if (!pairing.isDeliverable(record, now)) {
+    if (record && record.delivered_at !== null) return res.status(410).json({ ok: false, error: 'already delivered' });
     return res.status(202).json({ ok: false, pending: true });
   }
-  const issued = deviceToken.issueToken(record.user_id, DEVICE_SECRET, Date.now(), TOKEN_TTL_SECONDS);
-  db.prepare('INSERT INTO device_tokens (jti, user_id, issued_at, expires_at) VALUES (?, ?, ?, ?)')
-    .run(issued.jti, record.user_id, Date.now(), issued.exp * 1000);
-  db.prepare('UPDATE pairing_tokens SET delivered_at = ? WHERE token = ?').run(Date.now(), record.token);
+  const issued = deviceToken.issueToken(record.user_id, DEVICE_SECRET, now, TOKEN_TTL_SECONDS);
+  await db.query('INSERT INTO device_tokens (jti, user_id, issued_at, expires_at) VALUES ($1, $2, $3, $4)',
+    [issued.jti, record.user_id, now, issued.exp * 1000]);
+  await db.query('UPDATE pairing_tokens SET delivered_at = $1 WHERE token = $2', [now, record.token]);
   res.json({ ok: true, deviceToken: issued.token });
 });
 
-// Extension meldet den Token (z. B. aus onInstalled) — hier nur Store + Poll-Flow.
-app.post('/api/pairing/register', (req, res) => {
-  const p = pairing.createPairingToken(Date.now());
-  db.prepare('INSERT INTO pairing_tokens (token, expires_at) VALUES (?, ?)').run(p.token, p.expiresAt);
-  res.json({ ok: true, token: p.token, expiresAt: p.expiresAt });
-});
-
 /* ---------- Sync (Bearer Device-Token) ---------- */
-function requireDeviceToken(req, res, next) {
+async function requireDeviceToken(req, res, next) {
   const header = req.headers.authorization || '';
   const m = header.match(/^Bearer (.+)$/);
   if (!m) return res.status(401).json({ ok: false, error: 'bearer token required' });
-  const revoked = db.prepare('SELECT jti FROM device_tokens WHERE revoked = 1').all().map((r) => r.jti);
-  const v = deviceToken.verifyToken(m[1], DEVICE_SECRET, Date.now(), revoked);
+  const revoked = await db.query('SELECT jti FROM device_tokens WHERE revoked = 1');
+  const v = deviceToken.verifyToken(m[1], DEVICE_SECRET, Date.now(), revoked.rows.map((r) => r.jti));
   if (!v.ok) return res.status(401).json({ ok: false, error: v.error });
-  const row = db.prepare('SELECT revoked FROM device_tokens WHERE jti = ?').get(v.jti);
-  if (!row || row.revoked) return res.status(401).json({ ok: false, error: 'token revoked' });
+  const row = await db.query('SELECT revoked FROM device_tokens WHERE jti = $1', [v.jti]);
+  if (row.rows.length === 0 || row.rows[0].revoked) return res.status(401).json({ ok: false, error: 'token revoked' });
   req.device = v;
   next();
 }
 
-app.post('/api/sync', requireDeviceToken, (req, res) => {
+app.post('/api/sync', requireDeviceToken, async (req, res) => {
   const v = whitelist.validateSyncPayload(req.body);
   if (!v.ok) return res.status(422).json({ ok: false, error: 'non-whitelisted keys rejected', rejected: v.rejected });
   const now = Date.now();
-  db.prepare('INSERT INTO sync_state (user_id, data, updated_at) VALUES (?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET data = excluded.data, updated_at = excluded.updated_at')
-    .run(Number(req.device.userId), JSON.stringify(v.filtered), now);
+  await db.query(
+    `INSERT INTO sync_state (user_id, data, updated_at) VALUES ($1, $2, $3)
+     ON CONFLICT (user_id) DO UPDATE SET data = EXCLUDED.data, updated_at = EXCLUDED.updated_at`,
+    [Number(req.device.userId), JSON.stringify(v.filtered), now]
+  );
   res.json({ ok: true, updatedAt: now });
 });
 
-app.get('/api/sync', requireDeviceToken, (req, res) => {
+app.get('/api/sync', requireDeviceToken, async (req, res) => {
   const since = Number(req.query.since || 0);
-  const row = db.prepare('SELECT data, updated_at FROM sync_state WHERE user_id = ?').get(Number(req.device.userId));
-  if (!row || row.updated_at <= since) return res.json({ ok: true, changed: false });
-  res.json({ ok: true, changed: true, updatedAt: row.updated_at, data: JSON.parse(row.data) });
+  const row = await db.query('SELECT data, updated_at FROM sync_state WHERE user_id = $1', [Number(req.device.userId)]);
+  if (row.rows.length === 0 || row.rows[0].updated_at <= since) return res.json({ ok: true, changed: false });
+  res.json({ ok: true, changed: true, updatedAt: row.rows[0].updated_at, data: JSON.parse(row.rows[0].data) });
 });
 
-/* ---------- Geräte verwalten (Session) ---------- */
-app.get('/api/devices', requireSession, (req, res) => {
-  const rows = db.prepare('SELECT jti, issued_at, expires_at, revoked FROM device_tokens WHERE user_id = ?').all(req.session.userId);
-  res.json({ ok: true, devices: rows });
+/* ---------- Geräte verwalten ---------- */
+app.get('/api/devices', requireSession, async (req, res) => {
+  const rows = await db.query('SELECT jti, issued_at, expires_at, revoked FROM device_tokens WHERE user_id = $1', [req.session.userId]);
+  res.json({ ok: true, devices: rows.rows });
 });
-app.post('/api/devices/revoke', requireSession, (req, res) => {
-  db.prepare('UPDATE device_tokens SET revoked = 1 WHERE jti = ? AND user_id = ?')
-    .run(String(req.body.jti || ''), req.session.userId);
+app.post('/api/devices/revoke', requireSession, async (req, res) => {
+  await db.query('UPDATE device_tokens SET revoked = 1 WHERE jti = $1 AND user_id = $2', [String(req.body.jti || ''), req.session.userId]);
   res.json({ ok: true });
 });
 
 /* ---------- Start ---------- */
+async function main() {
+  db = await openDb(process.env.DATABASE_URL || 'postgres://office:office@localhost:5432/office_buddy');
+  app.listen(PORT, () => console.log('office-buddy server on :' + PORT + ' (auth: ' + AUTH_MODE + ')'));
+}
+
 if (require.main === module) {
-  app.listen(PORT, () => console.log('office-buddy server on :' + PORT));
+  main().catch((e) => { console.error(e); process.exit(1); });
 }
 
 module.exports = { app };

@@ -7,6 +7,7 @@
 const whitelist = require('../server/lib/whitelist.js');
 const pairing = require('../server/lib/pairing.js');
 const deviceToken = require('../server/lib/deviceToken.js');
+const password = require('../server/lib/password.js');
 
 const tests = [];
 function test(name, fn) { tests.push({ name, fn }); }
@@ -72,6 +73,21 @@ test('deviceToken: falsches Secret / abgelaufen / revoked werden abgelehnt', () 
   assert(!deviceToken.verifyToken(issued.token, secret, now + 31 * 24 * 3600 * 1000).ok, 'abgelaufen abgelehnt');
   assert(!deviceToken.verifyToken(issued.token, secret, now, [issued.jti]).ok, 'revoked abgelehnt');
   assert(!deviceToken.verifyToken('a.b.c', secret, now).ok, 'malformed abgelehnt');
+});
+
+/* ---------- password (interne Benutzerverwaltung, Argon2id) ---------- */
+
+test('password: Argon2id-Hash verifizieren, falsches Passwort abgelehnt', async () => {
+  const hash = await password.hashPassword('geheimes-passwort-123');
+  assert(hash.indexOf('$argon2id$') === 0, 'Hash ist Argon2id-Format, war: ' + hash.slice(0, 20));
+  assert(await password.verifyPassword(hash, 'geheimes-passwort-123'), 'richtiges Passwort ok');
+  assert(!(await password.verifyPassword(hash, 'falsch')) , 'falsches Passwort abgelehnt');
+});
+
+test('password: zu kurzes Passwort wird abgelehnt', async () => {
+  let threw = false;
+  try { await password.hashPassword('kurz'); } catch (e) { threw = true; }
+  assert(threw, 'hashPassword(<8 Zeichen) muss werfen');
 });
 
 /* ---------- Runner ---------- */
