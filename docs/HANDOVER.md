@@ -1,6 +1,6 @@
 # Office Buddy — Handover / Konzept-Dokument
 
-Stand: Grundkonzept abgeschlossen. Phase 1 (Extension-Scaffold) und Phase 2 (Server-Grundgerüst) sind gebaut und getestet (npm test 13/13, npm run test:server 8/8, npm run test:integration 23/23). PreRelease Alpha: erste Spezies „Schleim" (farbiger Quadrat-Slime mit lächelndem Gesicht) mit allen Grundfunktionen (Onboarding inkl. Live-Vorschau, Care, Minigame, Burn, Reminder) ist fertig. Dieses Dokument ist die Spezifikation für die weiteren Phasen.
+Stand: Grundkonzept abgeschlossen. Phase 1 (Extension-Scaffold) und Phase 2 (Server-Grundgerüst) sind gebaut und getestet (npm test 13/13, npm run test:background 8/8, npm run test:server 8/8, npm run test:integration 23/23). PreRelease Alpha: erste Spezies „Schleim" (farbiger Quadrat-Slime mit lächelndem Gesicht) mit allen Grundfunktionen (Onboarding inkl. Live-Vorschau, Care, Minigame, Burn, Reminder) ist fertig. Dieses Dokument ist die Spezifikation für die weiteren Phasen.
 
 ## 1. Vision
 
@@ -9,7 +9,7 @@ Pixeliger Office-Companion im Tamagotchi-Stil: Man interagiert mit ihm, er level
 ## 2. Final getroffene Entscheidungen
 
 1. **Plattform**: Browser-Extension (Manifest V3) ist die primäre Heimat des Companions — Chrome, Edge, Firefox. Side Panel in Chrome/Edge, Popup in Firefox (dort kein Side-Panel-API). Gehostete Web-App nur für Account / Sync / Social (Phase 2+).
-2. **Pairing Web-App ↔ Extension**: automatisch ohne Code-Eingabe. Beim Installieren öffnet die Extension (`onInstalled`) `https://<server>/extension/verbinden?t=<one-time-token>`; die eingeloggte Session (Cookie) verknüpft Token ↔ Account; die Extension pollt den Pairing-Endpunkt und bekommt ein scoped Device-Token (lokal gespeichert). Token einmalig, 5 Min gültig, nur HTTPS. Geräte im Dashboard widerrufbar. Optionaler Fast-Path über `externally_connectable` nur in Chrome/Edge.
+2. **Pairing Web-App ↔ Extension**: automatisch ohne Code-Eingabe. Beim Installieren öffnet die Extension (`onInstalled`) `https://<serverUrl>/extension/verbinden?t=<one-time-token>` — aber nur, wenn in den Settings (`storage.settings.serverUrl`) eine Server-URL konfiguriert ist (sonst kein Tab, kein kaputtes Platzhalter-URL); die eingeloggte Session (Cookie) verknüpft Token ↔ Account; die Extension pollt den Pairing-Endpunkt und bekommt ein scoped Device-Token (lokal gespeichert). Token einmalig, 5 Min gültig, nur HTTPS. Geräte im Dashboard widerrufbar. Optionaler Fast-Path über `externally_connectable` nur in Chrome/Edge.
 3. **Kalender über lokale Schnittstelle**: (a) manuelle Termine, (b) lokale `.ics`-Datei (File-Picker + File System Access API zum erneuten Einlesen), Parsing mit `ical.js`. Kalenderdaten verlassen niemals das Gerät.
 4. **Burn after writing**: Text wird nur im RAM verarbeitet (deutsche Keyword-Heuristik → Stimmung), Companion reagiert mit Animation + Satz aus lokalem Pool, Burn-Animation, Text sofort gelöscht. Nur ein aggregierter Stimmungs-Tag bleibt lokal. Technisch erzwungen: `burn.js` enthält keinen Storage-/Netzwerkzugriff + Source-Guard-Test. Nie Sync, nie Server.
 5. **Hosting & Sync**: eigener Server des Users. Sync nur whitelisted: Profil (Name, Spezies, Farbgebung), Level, XP, Stats-Snapshots, Arena-/Social-Daten. Nie gesendet: ICS-Kalender, Burn-Texte, Reminder-Einstellungen, Mood-Log. Serverseitige Whitelist-Validierung aller Payloads.

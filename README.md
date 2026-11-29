@@ -10,6 +10,7 @@ Pixeliger Office-Companion im Tamagotchi-Stil — Manifest-V3-Browser-Extension 
 
 ```bash
 npm test                  # Extension-Unit-Tests (13/13)
+npm run test:background   # MV3-Background in simuliertem Service Worker: Message-Hub, Alarme, Pairing (8/8)
 npm run test:server       # Server-Lib-Unit-Tests (8/8, braucht: npm install --prefix server)
 npm run test:integration  # Integrationstest: Server in-process gegen echte Postgres (braucht DATABASE_URL)
 npm run test:all          # alles zusammen
@@ -200,5 +201,5 @@ dann Smoke-Test: `BASE=http://localhost:3000 node scripts/smoke-test.js`.
 
 ## Entwicklung
 
-- Extension laden: Chrome/Edge `chrome://extensions` → entpackt laden → `extension/`; Firefox: `cp extension/manifest.firefox.json` über `extension/manifest.json` kopieren, dann `about:debugging` → Temporary Add-on
+- Extension laden: Chrome/Edge `chrome://extensions` → Entwicklermodus → entpackt laden → `extension/`; Firefox: `scripts/pack-firefox.sh` baut `dist/office-buddy-firefox/` (manifest.firefox.json wird zu manifest.json), dann `about:debugging` → „Dieser Firefox“ → „Temporäres Add-on laden“ → `dist/office-buddy-firefox/manifest.json`. WICHTIG: In Firefox das **Chrome-Manifest nicht direkt** laden — Firefox kennt kein `background.service_worker`, der Background läuft dann nicht und das Addon reagiert nicht.
 - Server lokal: erweitertes Compose oben (`docker compose up -d --build`), dann `scripts/smoke-test.js` mit `BASE=http://localhost:3000`
