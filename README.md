@@ -75,6 +75,8 @@ DEVICE_TOKEN_TTL_DAYS=30
 OIDC_ISSUER=https://id.${DOMAIN}/application/o/office-buddy/
 OIDC_CLIENT_ID=office-buddy
 OIDC_CLIENT_SECRET=change-me-from-authentik
+# ID-Token-Signatur: RS256 (Default, braucht Signing Key in Authentik) oder HS256:
+#OIDC_ID_TOKEN_ALG=RS256
 
 # --- Nur für erweitertes Compose: Authentik ---
 AUTHENTIK_SECRET_KEY=change-me-long-random
