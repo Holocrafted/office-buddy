@@ -32,26 +32,15 @@ die DB läuft als eigener Container im Volume `app_db`. Reverse Proxy kommt vom 
 ```bash
 cd /opt/office-buddy            # enthält docker-compose.yml + .env
 cp .env.example .env            # anpassen, siehe Beispiel unten
-docker compose -f docker-compose.yml -f docker-compose.traefik.yml pull
-docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d
+# Traefik? in docker-compose.yml Labels + networks.web einkommentieren (# entfernen)
+docker compose pull
+docker compose up -d
 docker image prune -f
 set -a; . ./.env; set +a
 curl -fsS "https://${DOMAIN}/health"    # über Traefik -> {"ok":true,...}
 ```
 
-Die App veröffentlicht **keinen Host-Port** — erreichbar nur über Traefik (Netzwerk `web`, Override `docker-compose.traefik.yml`). Debug direkt im Container: `docker compose exec app wget -qO- "http://127.0.0.1:${APP_PORT:-3000}/health"`. Ohne eigenen Proxy kannst du in der Compose temporär `ports: - "${APP_PORT:-3000}:${APP_PORT:-3000}"` eintragen (Host-Port muss frei sein).
-
-### Mit bereits laufendem Traefik (externes Netzwerk `web`)
-
-Liegt auf dem Server schon ein Traefik mit Docker-Provider und dem Netzwerk `web`, hängt die App
-über den Override `docker-compose.traefik.yml` daran (Router `Host(\`${DOMAIN}\`)`, TLS via
-`certresolver=${TRAEFIK_CERTRESOLVER:-le}`):
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.traefik.yml pull app
-docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d
-curl -fsS "https://${DOMAIN}/health"    # nach . ./.env
-```
+**Eine Compose-Datei genügt**: `docker-compose.yml` enthält App + DB; die Traefik-Integration liegt als Kommentar direkt in der Datei — bei `app.labels`, `app.networks` und `networks.web` einfach das `#` entfernen. Router: Host-Regel auf `${DOMAIN}`, `entrypoints=websecure`, `tls.certresolver=${TRAEFIK_CERTRESOLVER:-le}` (in `.env` anpassbar). Die App veröffentlicht **keinen Host-Port** — erreichbar nur über Traefik (Netzwerk `web`). Debug direkt im Container: `docker compose exec app wget -qO- "http://127.0.0.1:${APP_PORT:-3000}/health"`. Ohne eigenen Proxy kannst du in der Compose temporär `ports: - "${APP_PORT:-3000}:${APP_PORT:-3000}"` einkommentieren (Host-Port muss frei sein).
 
 ### .env-Beispiel
 

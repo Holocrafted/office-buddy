@@ -1,6 +1,9 @@
-# Minimal-Compose: App (GHCR-Image) + Postgres (db).
+# office-buddy — einzige Compose-Datei: App (GHCR-Image) + Postgres (db).
 # App-Image: Default ghcr.io/holocrafted/office-buddy/server:latest, ueber APP_IMAGE in .env overridable.
-# Erweitert mit Traefik + Authentik siehe README.md.
+#
+# Traefik-Integration (Server mit bereits laufendem Traefik, externes Netzwerk `web`):
+#   unten bei app.labels, app.networks und networks.web die Kommentarzeichen (#) entfernen.
+#   DOMAIN in .env setzen; TRAEFIK_CERTRESOLVER nur setzen, wenn der Resolver nicht `le` heisst.
 services:
   app:
     image: ${APP_IMAGE:-ghcr.io/holocrafted/office-buddy/server:latest}
@@ -9,16 +12,26 @@ services:
       - .env
     depends_on:
       - db
-    # Kein ports-Mapping: die App ist nur ueber Traefik erreichbar (externes Netzwerk web,
-    # siehe docker-compose.traefik.yml). Ohne eigenen Proxy temporaer ergaenzen:
-    #   ports: - "${APP_PORT:-3000}:${APP_PORT:-3000}"
+    # Kein ports-Mapping: die App ist nur ueber Traefik erreichbar.
+    # Ohne eigenen Proxy zum lokalen Test temporaer aktivieren:
+    # ports:
+    #   - "${APP_PORT:-3000}:${APP_PORT:-3000}"
+    #
+    # --- Traefik-Labels (aktivieren: # am Zeilenanfang entfernen) ---
+    # labels:
+    #   - "traefik.enable=true"
+    #   - "traefik.http.routers.office-buddy.rule=Host(`${DOMAIN}`)"
+    #   - "traefik.http.routers.office-buddy.entrypoints=websecure"
+    #   - "traefik.http.routers.office-buddy.tls.certresolver=${TRAEFIK_CERTRESOLVER:-le}"
+    #   - "traefik.http.services.office-buddy.loadbalancer.server.port=${APP_PORT:-3000}"
+    # networks:
+    #   - web
 
   db:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      # compose interpoliert diese Werte aus der .env (reihenfolgeunabhaengig);
-      # env_file wuerde NICHT interpoliert — deshalb hier environment statt env_file
+      # compose interpoliert diese Werte aus der .env (env_file wuerde NICHT interpoliert)
       POSTGRES_USER: ${POSTGRES_USER:-office}
       POSTGRES_PASSWORD: ${APP_POSTGRES_PASSWORD:?APP_POSTGRES_PASSWORD fehlt in .env}
       POSTGRES_DB: ${POSTGRES_DB:-office_buddy}
@@ -27,3 +40,8 @@ services:
 
 volumes:
   app_db:
+
+# --- Traefik-Netzwerk (aktivieren: # entfernen) ---
+# networks:
+#   web:
+#     external: true
