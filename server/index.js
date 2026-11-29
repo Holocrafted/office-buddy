@@ -247,7 +247,7 @@ app.post('/api/devices/revoke', requireSession, wrap(async (req, res) => {
 
 app.use((err, req, res, next) => {
   console.error(err);
-  res.status(500).json({ ok: false, error: 'internal error' });
+  res.status(500).json({ ok: false, error: 'internal error', detail: String((err && err.message) || err) });
 });
 
 /* ---------- Start ---------- */
