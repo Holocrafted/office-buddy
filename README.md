@@ -9,10 +9,10 @@ Pixeliger Office-Companion im Tamagotchi-Stil — Manifest-V3-Browser-Extension 
 ## Tests
 
 ```bash
-npm test                  # Extension-Unit-Tests (18/18)
-npm run test:background   # MV3-Background in simuliertem Service Worker: Message-Hub, Alarme, Pairing, Firefox-Modus (9/9)
+npm test                  # Extension-Unit-Tests (20/20)
+npm run test:background   # MV3-Background in simuliertem Service Worker: Message-Hub, Alarme, Pairing, Firefox-Modus (13/13)
 npm run test:server       # Server-Lib-Unit-Tests (10/10, braucht: npm install --prefix server)
-npm run test:integration  # Integrationstest: Server in-process gegen echte Postgres (31/31, braucht DATABASE_URL)
+npm run test:integration  # Integrationstest: Server in-process gegen echte Postgres (32/32, braucht DATABASE_URL)
 npm run test:all          # alles zusammen
 
 ## Web-App (Dashboard auf dem Server)

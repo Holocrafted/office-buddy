@@ -1,8 +1,9 @@
 /*
- * tests/run-tests.js — 18 Node-Tests (npm test → 18/18).
+ * tests/run-tests.js — 20 Node-Tests (npm test → 20/20).
  * Bereiche: state (create/tick/care/level/clamp), species (Schleim/Fuchs/Evee/Katze),
  * render (mouthForMood, 32×32-Pixel-Sprites: Palette/Zellen/Masken/Fake-Canvas),
- * burn (classify, kein Text im Ergebnis, Source-Guard), sync (nur whitelisted Keys), minigame.
+ * burn (classify, kein Text im Ergebnis, Source-Guard),
+ * sync (Whitelist-Payload, applyServerData, Client push/pull mit fetch-Stub), minigame.
  */
 'use strict';
 
@@ -226,17 +227,55 @@ test('burn: Source-Guard — burn.js enthält keinen Storage-/Netzwerkzugriff', 
 
 /* ---------- sync ---------- */
 
-test('sync: nur whitelistete Keys verlassen das Gerät, Client deaktiviert', () => {
+test('sync: buildSyncPayload — nur whitelistete Keys verlassen das Gerät', () => {
   const payload = {
     name: 'Momo', speciesId: 'fuchs', color: '#e8833a', level: 3, xp: 150,
     stats: { hydration: 80, focus: 90, energy: 70, happiness: 60 },
-    moodLog: [{ mood: 'sad' }], burnText: 'VERBOTEN', ics: 'VERBOTEN', reminders: 'VERBOTEN',
+    mood: 'happy', moodLog: [{ mood: 'sad' }], burnText: 'VERBOTEN', ics: 'VERBOTEN', reminders: 'VERBOTEN',
   };
-  const filtered = Sync.filterSyncPayload(payload);
-  assertEq(Object.keys(filtered).sort().join(','), Sync.SYNC_WHITELIST.slice().sort().join(','), 'nur whitelistete Keys');
-  assertEq(filtered.name, 'Momo', 'name durchgereicht');
-  assert(filtered.moodLog === undefined && filtered.burnText === undefined && filtered.ics === undefined, 'moodLog/burn/ics/reminders geblockt');
-  assertEq(Sync.syncClient.enabled, false, 'syncClient.enabled === false in Phase 1');
+  const out = Sync.buildSyncPayload(payload);
+  assertEq(Object.keys(out).sort().join(','), Sync.SYNC_WHITELIST.slice().sort().join(','), 'nur whitelistete Keys');
+  assertEq(out.name, 'Momo', 'name durchgereicht');
+  assert(out.mood === undefined && out.moodLog === undefined && out.burnText === undefined && out.ics === undefined, 'mood/moodLog/burn/ics geblockt');
+});
+
+test('sync: applyServerData adoptiert Web-Companion bzw. merged (Server authoritative)', () => {
+  const adopted = Sync.applyServerData(null, { name: 'WebBuddy', speciesId: 'katze', color: '#9aa3b8', level: 3, xp: 150, stats: { hydration: 80, focus: 90, energy: 70, happiness: 60 } }, 1000);
+  assertEq(adopted.name, 'WebBuddy', 'adoptierter Name');
+  assertEq(adopted.speciesId, 'katze', 'speciesId');
+  assertEq(adopted.stats.hydration, 80, 'Stats übernommen');
+  assertEq(adopted.createdAt, 1000, 'createdAt gesetzt');
+  const local = { name: 'Alt', speciesId: 'schleim', color: '#5fd35f', xp: 0, level: 1, stats: { hydration: 100, focus: 100, energy: 100, happiness: 100 }, mood: 'happy', createdAt: 1, updatedAt: 1 };
+  const merged = Sync.applyServerData(local, { name: 'Neu', xp: 10 }, 2000);
+  assertEq(merged.name, 'Neu', 'Server gewinnt bei Name');
+  assertEq(merged.xp, 10, 'xp gemerged');
+  assertEq(merged.color, '#5fd35f', 'unberührte Felder bleiben lokal');
+  assertEq(merged.updatedAt, 2000, 'updatedAt aktualisiert');
+  assertEq(Sync.applyServerData(null, null, 1), null, 'null data -> null');
+});
+
+test('sync: Client push/pull mit fetch-Stub (Bearer, Whitelist-Body, since-Param, trailing slash)', async () => {
+  const calls = [];
+  const fetchImpl = async (url, opts) => {
+    calls.push({ url: String(url), opts });
+    if (opts && opts.method === 'POST') return { ok: true, status: 200, json: async () => ({ ok: true, updatedAt: 42 }) };
+    return { ok: true, status: 200, json: async () => ({ ok: true, changed: true, updatedAt: 42, data: { name: 'X' } }) };
+  };
+  const client = Sync.createSyncClient({ serverUrl: 'https://ob.example.com/', getDeviceToken: async () => 'tok123', fetchImpl });
+  const p = await client.push({ name: 'Momo', speciesId: 'fuchs', color: '#e8833a', mood: 'happy', burnText: 'x' });
+  assertEq(p.ok, true, 'push ok');
+  assertEq(p.updatedAt, 42, 'updatedAt vom Server');
+  assertEq(calls[0].url, 'https://ob.example.com/api/sync', 'URL ohne trailing slash');
+  assertEq(calls[0].opts.headers.Authorization, 'Bearer tok123', 'Bearer-Header');
+  assert(JSON.parse(calls[0].opts.body).mood === undefined, 'mood nicht im Body');
+  const g = await client.pull(7);
+  assertEq(g.changed, true, 'pull changed');
+  assertEq(g.data.name, 'X', 'Daten vom Server');
+  assert(calls[1].url.indexOf('/api/sync?since=7') !== -1, 'since-Param');
+  const noCfg = Sync.createSyncClient({ serverUrl: '', getDeviceToken: async () => 't', fetchImpl });
+  const r = await noCfg.push({ name: 'x' });
+  assertEq(r.ok, false, 'ohne serverUrl kein Push');
+  assertEq(r.reason, 'not configured', 'Grund');
 });
 
 /* ---------- minigame ---------- */

@@ -12,10 +12,14 @@
   }
 
   root.OfficeBuddyApi = {
+    send,
     getState: () => send({ type: 'getState' }),
     create: (name, speciesId, color) => send({ type: 'create', name, speciesId, color }),
     care: (action) => send({ type: 'care', action }),
     minigameResult: (roundScores) => send({ type: 'minigameResult', roundScores }),
     recordMood: (mood) => send({ type: 'recordMood', mood }),
+    syncStatus: () => send({ type: 'syncStatus' }),
+    syncNow: () => send({ type: 'syncNow' }),
+    pairNow: () => send({ type: 'pairNow' }),
   };
 })(typeof self !== 'undefined' ? self : globalThis);

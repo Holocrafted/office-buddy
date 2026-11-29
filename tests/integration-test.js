@@ -53,7 +53,7 @@ function client() {
     if (setCookies.length > 0) cookie = setCookies.map((c) => c.split(';')[0]).join('; ');
     let json = null;
     try { json = await res.json(); } catch (e) { /* leer */ }
-    return { status: res.status, json, location: res.headers.get('location') };
+    return { status: res.status, json, location: res.headers.get('location'), acao: res.headers.get('access-control-allow-origin') };
   };
 }
 
@@ -67,6 +67,14 @@ test('GET /health → 200 ok, AUTH_MODE=local', async () => {
   assertEq(r.status, 200, 'status');
   assert(r.json.ok === true, 'ok');
   assertEq(r.json.authMode, 'local', 'authMode');
+});
+
+test('CORS: API antwortet mit Access-Control-Allow-Origin:* (Extension-Fetch), OPTIONS → 204', async () => {
+  const r = await anon('/health');
+  assertEq(r.acao, '*', 'ACAO auf /health');
+  const o = await anon('/api/sync', { method: 'OPTIONS' });
+  assertEq(o.status, 204, 'OPTIONS preflight 204');
+  assertEq(o.acao, '*', 'ACAO auf OPTIONS');
 });
 
 test('POST /api/auth/register → ok (Argon2id, Session gesetzt)', async () => {

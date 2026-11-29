@@ -41,6 +41,14 @@
     document.getElementById('level').textContent = 'Level ' + c.level + ' · ' + c.xp + ' XP';
     document.getElementById('mood').textContent = 'Stimmung: ' + c.mood;
     renderStats(c.stats);
+    OfficeBuddyApi.syncStatus().then((s) => {
+      const el = document.getElementById('sync-status');
+      if (el && s && s.ok) {
+        el.textContent = s.paired
+          ? '🔁 Sync aktiv' + (s.lastSyncAt ? ' · ' + new Date(s.lastSyncAt).toLocaleTimeString() : '')
+          : 'lokal only (Optionen: serverUrl setzen)';
+      }
+    }).catch(() => {});
     let frame = 0;
     const el = document.getElementById('buddy');
     const tickAnim = () => {

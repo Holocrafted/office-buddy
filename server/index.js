@@ -58,6 +58,15 @@ async function getOidcClient() {
 }
 
 const app = express();
+// CORS: Extension-Seiten (chrome-extension:// / moz-extension://) duerfen ohne host_permissions
+// nur mit ACAO antwortende Server callen — Device-Token schuetzt die Sync-API trotzdem.
+app.use((req, res, next) => {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
 app.use(express.json({ limit: '64kb' }));
 app.use(cookieSession({ name: 'ob_session', keys: [SESSION_SECRET], maxAge: 7 * 24 * 60 * 60 * 1000 }));
 app.use(express.static(path.join(__dirname, 'web')));
