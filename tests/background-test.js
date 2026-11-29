@@ -22,7 +22,10 @@ function assertEq(a, b, msg) {
   if (a !== b) throw new Error('Assertion failed: ' + msg + ' (expected ' + JSON.stringify(b) + ', got ' + JSON.stringify(a) + ')');
 }
 
-function makeSandbox() {
+const LIBS = ['lib/state.js', 'lib/species.js', 'lib/storage.js', 'lib/reminders.js', 'lib/minigame.js', 'lib/burn.js', 'lib/sync.js'];
+
+function makeSandbox(opts) {
+  const firefox = !!(opts && opts.firefox); // Firefox-Event-Page: KEIN importScripts, Libs via manifest.background.scripts
   const listeners = { message: [], installed: [], alarm: [] };
   const storageData = {};
   const sandbox = {
@@ -50,13 +53,18 @@ function makeSandbox() {
         },
       },
     },
-    importScripts: (...files) => {
-      for (const f of files) vm.runInContext(fs.readFileSync(path.join(EXT, f), 'utf8'), sandbox.__ctx, { filename: f });
-    },
   };
+  if (!firefox) {
+    sandbox.importScripts = (...files) => {
+      for (const f of files) vm.runInContext(fs.readFileSync(path.join(EXT, f), 'utf8'), sandbox.__ctx, { filename: f });
+    };
+  }
   sandbox.self = sandbox;
   sandbox.globalThis = sandbox;
   sandbox.__ctx = vm.createContext(sandbox);
+  if (firefox) {
+    for (const f of LIBS) vm.runInContext(fs.readFileSync(path.join(EXT, f), 'utf8'), sandbox.__ctx, { filename: f });
+  }
   vm.runInContext(fs.readFileSync(path.join(EXT, 'background.js'), 'utf8'), sandbox.__ctx, { filename: 'background.js' });
   sandbox.send = (msg) => new Promise((resolve) => {
     let done = false;
@@ -146,6 +154,19 @@ test('background: onInstalled mit settings.serverUrl oeffnet Pairing-Tab mit Tok
   await sb.sleep(300);
   assertEq(sb.__tabs.length, 1, 'genau ein Tab');
   assert(/^https:\/\/officebuddy\.example\.com\/extension\/verbinden\?t=.+/.test(sb.__tabs[0]), 'Pairing-URL korrekt: ' + sb.__tabs[0]);
+});
+
+test('background: Firefox-Stil (Libs via manifest.background.scripts, KEIN importScripts) -> Hub funktioniert', async () => {
+  // Regression: in Firefox-Event-Pages ist importScripts undefined — ohne die
+  // Manifest-Scripts war OfficeBuddySpecies undefined ("can't access property getSpecies")
+  const sb = makeSandbox({ firefox: true });
+  assertEq(typeof sb.importScripts, 'undefined', 'kein importScripts in Firefox');
+  const res = await sb.send({ type: 'create', name: 'FF', speciesId: 'schleim', color: '#5fd35f' });
+  assertEq(res.ok, true, 'create ok ohne importScripts');
+  const st = await sb.send({ type: 'getState' });
+  assertEq(st.companion.name, 'FF', 'persistiert');
+  const care = await sb.send({ type: 'care', action: 'drink' });
+  assertEq(care.ok, true, 'care ok');
 });
 
 (async () => {

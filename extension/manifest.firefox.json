@@ -1,17 +1,27 @@
 {
   "manifest_version": 3,
   "name": "Office Buddy",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Pixeliger Office-Companion im Tamagotchi-Stil (lokal-first).",
   "permissions": ["storage", "alarms", "notifications"],
   "background": {
-    "scripts": ["background.js"]
+    "scripts": [
+      "lib/state.js",
+      "lib/species.js",
+      "lib/storage.js",
+      "lib/reminders.js",
+      "lib/minigame.js",
+      "lib/burn.js",
+      "lib/sync.js",
+      "background.js"
+    ]
   },
   "action": {
     "default_popup": "ui/popup.html",
     "default_title": "Office Buddy",
     "default_icon": { "32": "ui/icon.png" }
   },
+  "options_ui": { "page": "ui/options.html" },
   "icons": { "32": "ui/icon.png" },
   "browser_specific_settings": {
     "gecko": {

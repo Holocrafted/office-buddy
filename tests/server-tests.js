@@ -8,6 +8,7 @@ const whitelist = require('../server/lib/whitelist.js');
 const pairing = require('../server/lib/pairing.js');
 const deviceToken = require('../server/lib/deviceToken.js');
 const password = require('../server/lib/password.js');
+const species = require('../server/lib/species.js');
 
 const tests = [];
 function test(name, fn) { tests.push({ name, fn }); }
@@ -88,6 +89,26 @@ test('password: zu kurzes Passwort wird abgelehnt', async () => {
   let threw = false;
   try { await password.hashPassword('kurz'); } catch (e) { threw = true; }
   assert(threw, 'hashPassword(<8 Zeichen) muss werfen');
+});
+
+/* ---------- species (serverseitige Validierung fürs Web-Setup) ---------- */
+
+test('species: listSpecies — schleim erste Spezies, 4 Spezies mit je 4 Farben', () => {
+  const list = species.listSpecies();
+  assert(list.length === 4, '4 Spezies');
+  assert(list[0].id === 'schleim', 'schleim zuerst');
+  for (const s of list) assert(s.colors.length === 4, s.id + ': 4 Farben');
+});
+
+test('species: validateCompanionProfile — valide ok, sonst abgelehnt', () => {
+  const ok = species.validateCompanionProfile({ name: 'Glibber', speciesId: 'schleim', color: '#5fd35f' });
+  assert(ok.ok === true, 'valide ok');
+  assert(ok.value.name === 'Glibber' && ok.value.speciesId === 'schleim' && ok.value.color === '#5fd35f', 'Werte übernommen');
+  assert(species.validateCompanionProfile({ name: '', speciesId: 'schleim', color: '#5fd35f' }).ok === false, 'leerer Name abgelehnt');
+  assert(species.validateCompanionProfile({ name: 'x'.repeat(25), speciesId: 'schleim', color: '#5fd35f' }).ok === false, 'Name > 24 abgelehnt');
+  assert(species.validateCompanionProfile({ name: 'X', speciesId: 'egal', color: '#5fd35f' }).ok === false, 'unbekannte Spezies abgelehnt');
+  assert(species.validateCompanionProfile({ name: 'X', speciesId: 'schleim', color: '#ff0000' }).ok === false, 'unbekannte Farbe abgelehnt');
+  assert(species.validateCompanionProfile(null).ok === false, 'null abgelehnt');
 });
 
 /* ---------- Runner ---------- */

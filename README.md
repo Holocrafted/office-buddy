@@ -10,10 +10,19 @@ Pixeliger Office-Companion im Tamagotchi-Stil — Manifest-V3-Browser-Extension 
 
 ```bash
 npm test                  # Extension-Unit-Tests (13/13)
-npm run test:background   # MV3-Background in simuliertem Service Worker: Message-Hub, Alarme, Pairing (8/8)
-npm run test:server       # Server-Lib-Unit-Tests (8/8, braucht: npm install --prefix server)
-npm run test:integration  # Integrationstest: Server in-process gegen echte Postgres (braucht DATABASE_URL)
+npm run test:background   # MV3-Background in simuliertem Service Worker: Message-Hub, Alarme, Pairing, Firefox-Modus (9/9)
+npm run test:server       # Server-Lib-Unit-Tests (10/10, braucht: npm install --prefix server)
+npm run test:integration  # Integrationstest: Server in-process gegen echte Postgres (31/31, braucht DATABASE_URL)
 npm run test:all          # alles zusammen
+
+## Web-App (Dashboard auf dem Server)
+
+Nach dem Login (`/` bzw. SSO via Authentik) zeigt die Webseite ein Dashboard: Companion anlegen/ändern (Name, Spezies, Farbe — serverseitig validiert in `server/lib/species.js`) inkl. Live-Vorschau und Stats, sowie **Extension-Download & Pairing**:
+
+- `GET /api/species`, `GET /api/me` (Session), `POST /api/companion` (Session) — Companion wird in `sync_state` gespeichert und über den Whitelist-Sync an gepaarte Extensions geliefert
+- `GET /download/office-buddy-chrome.zip` + `GET /download/office-buddy-firefox.xpi` — Pakete werden beim Image-Build von `scripts/pack-extensions.sh` nach `server/web/download/` gebaut (lokal: `bash scripts/pack-extensions.sh`)
+- „Gerät verbinden“: `POST /api/pairing/register` → Tab `/extension/verbinden?t=…` claimt den Token mit der Session; die Extension pollt `GET /api/pairing/poll`
+- Extension-Optionen (`ui/options.html`): `serverUrl` setzen — erst dann öffnet die Extension beim Installieren automatisch das Pairing-Tab
 ```
 
 Integrationstest lokal (Postgres z. B. per `docker run -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=office_buddy_test postgres:16-alpine`):
