@@ -49,6 +49,9 @@ async function getOidcClient() {
     client_secret: process.env.OIDC_CLIENT_SECRET,
     redirect_uris: [BASE_URL + '/auth/oidc/callback'],
     response_types: ['code'],
+    // Authentik signiert ohne zugewiesenes Signing Key mit HS256 (Client-Secret),
+    // mit Zertifikat RS256. Default RS256; bei HS256 in .env setzen: OIDC_ID_TOKEN_ALG=HS256
+    id_token_signed_response_alg: process.env.OIDC_ID_TOKEN_ALG || 'RS256',
   });
   return oidcClient;
 }
