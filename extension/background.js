@@ -105,12 +105,14 @@ async function startPairing() {
   const settings = await getSettings();
   if (!settings.serverUrl) return { ok: false, error: 'serverUrl fehlt (Optionen setzen)' };
   if (settings.deviceToken) return { ok: true, already: true };
-  const token = (typeof crypto !== 'undefined' && crypto.randomUUID)
-    ? crypto.randomUUID()
-    : String(Date.now()) + Math.random();
+  if (typeof fetch !== 'function') return { ok: false, error: 'fetch nicht verfuegbar' };
   const base = String(settings.serverUrl).replace(/\/+$/, '');
+  // Token MUSS serverseitig registriert werden, sonst ist der Claim 410.
+  const reg = await fetch(base + '/api/pairing/register', { method: 'POST' });
+  const regJ = await reg.json();
+  if (!reg.ok || !regJ.token) return { ok: false, error: 'pairing/register fehlgeschlagen: ' + (regJ.error || reg.status) };
+  const token = regJ.token;
   chrome.tabs.create({ url: base + PAIRING_PATH + encodeURIComponent(token) });
-  if (typeof fetch !== 'function') return { ok: false, error: 'fetch nicht verfuegbar (nur Tab geoeffnet)' };
   const delayMs = settings.pairingPollMs || 5000;
   const maxAttempts = settings.pairingMaxAttempts || 60;
   for (let i = 0; i < maxAttempts; i++) {
