@@ -1,6 +1,6 @@
 /*
  * render.js — 8-Bit-Pixel-Rendering des Companions (UMD: Classic Script in der Extension UND Node für Tests).
- * Spezies "schleim" (Alpha): Pixel-Sprite auf 16×16-Gitter — gerundetes Quadrat, Outline, Glanz,
+ * Spezies "schleim" (Alpha): Pixel-Sprite auf 32×32-Gitter — gerundetes Quadrat, Outline, Glanz,
  * Augen (mit Glint + Blinzeln) und Mund als Pixel-Bogen nach Mood (happy ∪ / negativ ∩ / sonst —).
  * Andere Spezies: Pixel-Blob-Platzhalter (bis Künstler-Pixel-Assets geliefert werden).
  */
@@ -11,8 +11,8 @@
 })(typeof self !== 'undefined' ? self : globalThis, function () {
   'use strict';
 
-  const GRID = 16; // Sprite-Gitter 16×16 px (8-Bit-Look)
-  const INK = '#1c1f2a'; // Augen/Mund/Outline-Basis
+  const GRID = 32; // Sprite-Gitter 32×32 px (8-Bit-Look)
+  const INK = '#1c1f2a'; // Augen/Mund
 
   /* ---------- Farb-Helfer (rein, testbar) ---------- */
 
@@ -51,21 +51,45 @@
     return { kind: 'flat', width: 0.3, depth: 0 };
   }
 
-  // Mund als Pixel-Koordinaten (16×16-Gitter)
-  const MOUTH_PIXELS = {
-    smile: [[4, 11], [5, 12], [6, 13], [7, 13], [8, 13], [9, 13], [10, 12], [11, 11]],
-    frown: [[4, 13], [5, 12], [6, 11], [7, 11], [8, 11], [9, 11], [10, 12], [11, 13]],
-    flat: [[4, 12], [5, 12], [6, 12], [7, 12], [8, 12], [9, 12], [10, 12], [11, 12]],
-  };
+  // Mund als Pixel-Koordinaten auf dem 32×32-Gitter (Bogen via Sinus generiert)
+  function mouthPixels(kind) {
+    const px = [];
+    const x0 = 9, x1 = 22; // Mund-Spanne
+    for (let x = x0; x <= x1; x++) {
+      const t = (x - x0) / (x1 - x0); // 0..1
+      if (kind === 'smile') px.push([x, 23 + Math.round(3.5 * Math.sin(Math.PI * t))]);
+      else if (kind === 'frown') px.push([x, 26 - Math.round(3.5 * Math.sin(Math.PI * t))]);
+      else px.push([x, 24]);
+    }
+    return px;
+  }
 
-  const EYE_PIXELS = [[4, 7], [5, 7], [4, 8], [5, 8], [10, 7], [11, 7], [10, 8], [11, 8]];
-  const GLINT_PIXELS = [[4, 7], [10, 7]];
-  const HIGHLIGHT_PIXELS = [[4, 4], [5, 3], [5, 4], [6, 4], [4, 5], [3, 4]];
+  // Augen: 4×4-Blöcke; Glint oben links je Auge
+  const EYE_BOXES = [[9, 14], [19, 14]]; // linke obere Ecke je Auge (4×4)
+  const EYE_PIXELS = [];
+  for (const [bx, by] of EYE_BOXES) {
+    for (let y = by; y < by + 4; y++) for (let x = bx; x < bx + 4; x++) EYE_PIXELS.push([x, y]);
+  }
+  const GLINT_PIXELS = [[9, 14], [10, 14], [9, 15], [19, 14], [20, 14], [19, 15]];
 
-  // Körper: gerundetes Quadrat via Ellipse auf dem 16×16-Gitter; Kante = outline.
+  // Glanz: kleine Ellipse oben links im Körper
+  function highlightPixels() {
+    const px = [];
+    const cx = 10, cy = 9, r = 3.2;
+    for (let y = 0; y < GRID; y++) {
+      for (let x = 0; x < GRID; x++) {
+        const dx = (x - cx) / r, dy = (y - cy) / (r * 0.6);
+        if (dx * dx + dy * dy <= 1) px.push([x, y]);
+      }
+    }
+    return px;
+  }
+  const HIGHLIGHT_PIXELS = highlightPixels();
+
+  // Körper: gerundetes Quadrat via Ellipse auf dem 32×32-Gitter; Kante = outline.
   function buildBodyCells() {
     const cells = [];
-    const cx = 7.5, cy = 8.5, rx = 6.4, ry = 5.9;
+    const cx = 15.5, cy = 17.5, rx = 13.4, ry = 12.4;
     const inside = (x, y) => {
       const dx = (x - cx) / rx, dy = (y - cy) / ry;
       return dx * dx + dy * dy <= 1;
@@ -98,7 +122,7 @@
       set(EYE_PIXELS, 'eye');
       set(GLINT_PIXELS, 'glint', true);
     }
-    set(MOUTH_PIXELS[mouthForMood(mood).kind] || MOUTH_PIXELS.flat, 'mouth');
+    set(mouthPixels(mouthForMood(mood).kind), 'mouth');
     return Object.values(map);
   }
 
@@ -109,7 +133,7 @@
     const ox = Math.floor((S - GRID * scale) / 2);
     const oy = Math.floor((S - GRID * scale) / 2);
     const f = typeof frame === 'number' ? frame : 0;
-    const bob = mood === 'happy' ? Math.round(Math.sin(f / 4) * 1.5) : 0; // ganze Pixel
+    const bob = mood === 'happy' ? Math.round(Math.sin(f / 4) * 2) : 0; // ganze Pixel
     const blink = f % 48 >= 45;
     const pal = pixelPalette(color);
     for (const c of slimeCells(mood, blink)) {
