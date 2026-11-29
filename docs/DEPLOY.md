@@ -26,6 +26,7 @@ GHCR-Package öffentlich machen (Repo → Packages → `server` → Package sett
 ```bash
 sudo mkdir -p /opt/office-buddy && sudo chown "$USER" /opt/office-buddy
 cd /opt/office-buddy
+# Traefik auf dem Server (Netzwerk web)? -> Labels + networks.web in docker-compose.yml einkommentieren (# entfernen)
 git clone https://github.com/Holocrafted/office-buddy.git . && git checkout build   # liefert docker-compose.yml (nur App) + .env.example
 cp .env.example .env   # anpassen — komplettes Beispiel siehe README.md
 # .env-Kern: DOMAIN, AUTH_MODE=local (erster Test), APP_PORT, APP_BASE_URL,
@@ -43,26 +44,17 @@ Die `.env` liegt nur auf dem Server (gitignored).
 ```bash
 ssh <server>
 cd /opt/office-buddy
-docker compose -f docker-compose.yml -f docker-compose.traefik.yml pull app
-docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d
+docker compose pull
+docker compose up -d
 docker image prune -f
 docker compose ps
 set -a; . ./.env; set +a
 curl -fsS "https://${DOMAIN}/health"    # über Traefik -> {"ok":true,...}
 ```
 
-Die App veröffentlicht keinen Host-Port — sie ist nur über Traefik erreichbar (Override `docker-compose.traefik.yml`, Netzwerk `web`). Debug im Container: `docker compose exec app wget -qO- "http://127.0.0.1:${APP_PORT:-3000}/health"`.
+Eine Compose-Datei genügt: `docker-compose.yml` enthält App + DB. Die Traefik-Integration liegt als Kommentar in derselben Datei — bei `app.labels` (Host-Regel auf `${DOMAIN}`, `entrypoints=websecure`, `tls.certresolver=${TRAEFIK_CERTRESOLVER:-le}`), `app.networks: [web]` und `networks.web.external: true` einfach das `#` entfernen. Resolver-Name ggf. via `TRAEFIK_CERTRESOLVER` in der `.env` anpassen.
 
-Läuft auf dem Server bereits ein eigener Traefik (Docker-Provider aktiv, externes Netzwerk `web`), nutzt du den Override `docker-compose.traefik.yml`:
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.traefik.yml pull app
-docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d
-set -a; . ./.env; set +a
-curl -fsS "https://${DOMAIN}/health"
-```
-
-Der Override hängt nur die App an das Netzwerk `web` und setzt die Traefik-Labels (`Host(\`${DOMAIN}\`)`, `entrypoints=websecure`, `tls.certresolver=${TRAEFIK_CERTRESOLVER:-le}` — Resolver-Namen ggf. in der `.env` anpassen). Ohne eigenen Proxy kannst du in `docker-compose.yml` temporär `ports: - "${APP_PORT:-3000}:${APP_PORT:-3000}"` eintragen (Host-Port muss frei sein).
+Die App veröffentlicht keinen Host-Port — sie ist nur über Traefik erreichbar (Netzwerk `web`). Debug im Container: `docker compose exec app wget -qO- "http://127.0.0.1:${APP_PORT:-3000}/health"`. Ohne eigenen Proxy kannst du in `docker-compose.yml` temporär `ports: - "${APP_PORT:-3000}:${APP_PORT:-3000}"` einkommentieren (Host-Port muss frei sein).
 
 ## DB-Backup
 
