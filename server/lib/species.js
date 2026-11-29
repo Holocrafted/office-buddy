@@ -12,24 +12,28 @@ const SPECIES = {
     name: 'Schleim',
     type: 'slime',
     colors: ['#5fd35f', '#3ecf8e', '#4fc3f7', '#b388ff'],
+    decayModifier: 1.0,
   },
-  spross: {
-    id: 'spross',
-    name: 'Spross',
-    type: 'leaf',
-    colors: ['#7fc96b', '#5fb85a', '#a3d977', '#4e9e4e'],
+  fuchs: {
+    id: 'fuchs',
+    name: 'Fuchs',
+    type: 'fox',
+    colors: ['#e8833a', '#d96c2c', '#f2a65a', '#b85c24'],
+    decayModifier: 1.1,
   },
-  kobold: {
-    id: 'kobold',
-    name: 'Kaffee-Kobold',
-    type: 'gremlin',
-    colors: ['#c98f4e', '#a86f36', '#e0aa66', '#8f5a2a'],
+  eevee: {
+    id: 'eevee',
+    name: 'Evee',
+    type: 'eevee',
+    colors: ['#e8c98f', '#c9a06a', '#f2e0c0', '#a87f4f'],
+    decayModifier: 0.95,
   },
-  wolke: {
-    id: 'wolke',
-    name: 'Wolke',
-    type: 'cloud',
-    colors: ['#bcd6f7', '#9cc0ee', '#d9e9fb', '#7fa8e0'],
+  katze: {
+    id: 'katze',
+    name: 'Katze',
+    type: 'cat',
+    colors: ['#9aa3b8', '#f2f2f2', '#e8833a', '#3f4756'],
+    decayModifier: 1.05,
   },
 };
 

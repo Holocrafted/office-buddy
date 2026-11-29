@@ -207,7 +207,7 @@ test('GET /api/sync?since=0 (Device) → Web-Companion wird an die Extension gel
 });
 
 test('POST /api/sync Whitelist-Payload → ok', async () => {
-  const payload = { name: 'Momo', speciesId: 'wolke', color: '#bcd6f7', level: 2, xp: 60, stats: { hydration: 80, focus: 90, energy: 70, happiness: 60 } };
+  const payload = { name: 'Momo', speciesId: 'fuchs', color: '#e8833a', level: 2, xp: 60, stats: { hydration: 80, focus: 90, energy: 70, happiness: 60 } };
   const r = await anon('/api/sync', { method: 'POST', body: payload, auth: deviceTokenValue });
   assertEq(r.status, 200, 'status ' + JSON.stringify(r.json));
   assert(r.json.ok === true && typeof r.json.updatedAt === 'number', 'ok + updatedAt');

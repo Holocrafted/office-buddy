@@ -1,7 +1,7 @@
 /*
- * tests/run-tests.js — 16 Node-Tests (npm test → 16/16).
- * Bereiche: state (create/tick/care/level/clamp), species (Schleim als Alpha-Default),
- * render (mouthForMood, 8-Bit-Pixel-Sprite: Palette/Zellen/Fake-Canvas),
+ * tests/run-tests.js — 18 Node-Tests (npm test → 18/18).
+ * Bereiche: state (create/tick/care/level/clamp), species (Schleim/Fuchs/Evee/Katze),
+ * render (mouthForMood, 32×32-Pixel-Sprites: Palette/Zellen/Masken/Fake-Canvas),
  * burn (classify, kein Text im Ergebnis, Source-Guard), sync (nur whitelisted Keys), minigame.
  */
 'use strict';
@@ -31,7 +31,7 @@ function assertEq(actual, expected, msg) {
 /* ---------- state ---------- */
 
 test('state: create — Defaults (Stats 100, XP 0, Level 1, Mood happy)', () => {
-  const c = State.createCompanion('Momo', 'wolke', '#bcd6f7', 1000);
+  const c = State.createCompanion('Momo', 'schleim', '#5fd35f', 1000);
   assertEq(c.name, 'Momo', 'name');
   assertEq(c.xp, 0, 'xp');
   assertEq(c.level, 1, 'level');
@@ -40,8 +40,8 @@ test('state: create — Defaults (Stats 100, XP 0, Level 1, Mood happy)', () => 
 });
 
 test('state: tick — Decay pro Tick (× Modifikator 1.0, clamp)', () => {
-  const c = State.createCompanion('Momo', 'wolke', '#bcd6f7', 1000);
-  State.tick(c, Species.getSpecies('wolke'), 2000);
+  const c = State.createCompanion('Momo', 'schleim', '#5fd35f', 1000);
+  State.tick(c, Species.getSpecies('schleim'), 2000);
   assertEq(c.stats.hydration, 92, 'hydration 100-8');
   assertEq(c.stats.focus, 94, 'focus 100-6');
   assertEq(c.stats.energy, 96, 'energy 100-4');
@@ -50,7 +50,7 @@ test('state: tick — Decay pro Tick (× Modifikator 1.0, clamp)', () => {
 });
 
 test('state: care — drink/break/pet ändern Stat + XP', () => {
-  const c = State.createCompanion('Momo', 'wolke', '#bcd6f7', 1000);
+  const c = State.createCompanion('Momo', 'schleim', '#5fd35f', 1000);
   c.stats.hydration = 50;
   State.care(c, 'drink', 2000);
   assertEq(c.stats.hydration, 80, 'drink +30');
@@ -73,7 +73,7 @@ test('state: level — XP-Schwellen [0,50,150,300,600,1000,1500,2500,4000]', () 
 });
 
 test('state: clamp — Stats bleiben in 0–100', () => {
-  const c = State.createCompanion('Momo', 'spross', '#7fc96b', 1000);
+  const c = State.createCompanion('Momo', 'fuchs', '#e8833a', 1000);
   c.stats.hydration = 95;
   State.care(c, 'drink', 2000);
   assertEq(c.stats.hydration, 100, 'clamp oben');
@@ -85,10 +85,12 @@ test('state: clamp — Stats bleiben in 0–100', () => {
 
 /* ---------- species (Alpha: Schleim) ---------- */
 
-test('species: Schleim ist erste Spezies mit 4 Farben + gültiger Farbauswahl', () => {
+test('species: 4 Spezies (Schleim zuerst, dann Fuchs/Evee/Katze), je 4 Farben + gültige Farbauswahl', () => {
   const list = Species.listSpecies();
-  assertEq(list[0].id, 'schleim', 'schleim ist erste Spezies (Alpha-Default)');
   assertEq(list.length, 4, 'insgesamt 4 Spezies');
+  assertEq(list.map((s) => s.id).join(','), 'schleim,fuchs,eevee,katze', 'Spezies-Reihenfolge');
+  assertEq(list[0].id, 'schleim', 'schleim ist erste Spezies (Alpha-Default)');
+  for (const sp of list) assertEq(sp.colors.length, 4, sp.id + ': 4 Farben');
   const slime = Species.getSpecies('schleim');
   assertEq(slime.type, 'slime', 'type slime');
   assertEq(slime.colors.length, 4, '4 Farben');
@@ -164,6 +166,35 @@ test('render: drawCompanion zeichnet harte Pixel (fillRect) mit Fake-Canvas, Smo
   assert(calls.indexOf('clearRect') !== -1, 'clearRect aufgerufen');
 });
 
+test('render: Tier-Sprite-Masken (fuchs/eevee/katze) valide 32×32 mit Augen + Mood-Mund + Blinzeln', () => {
+  for (const id of ['fuchs', 'eevee', 'katze']) {
+    const cells = Render.spriteCells(id, 'happy', false);
+    assert(cells && cells.length > 100, id + ': Zellen vorhanden');
+    const types = {};
+    for (const c of cells) {
+      types[c.type] = true;
+      assert(c.x >= 0 && c.x < Render.GRID && c.y >= 0 && c.y < Render.GRID, id + ': Zelle im Gitter');
+    }
+    assert(types.outline && types.fill && types.eye && types.mouth, id + ': outline/fill/eye/mouth vorhanden');
+    const mHappy = Render.spriteCells(id, 'happy', false).filter((c) => c.type === 'mouth').map((c) => c.x + ',' + c.y).sort().join(' ');
+    const mSad = Render.spriteCells(id, 'sad', false).filter((c) => c.type === 'mouth').map((c) => c.x + ',' + c.y).sort().join(' ');
+    assert(mHappy.length > 0 && mHappy !== mSad, id + ': smile ≠ frown');
+    assertEq(Render.spriteCells(id, 'happy', true).filter((c) => c.type === 'eye').length, 0, id + ': blink schließt Augen');
+  }
+});
+
+test('render: drawCompanion zeichnet Fuchs als Pixel-Sprite (Fake-Canvas)', () => {
+  const calls = [];
+  const ctx = new Proxy({}, {
+    get: (t, k) => (k === 'imageSmoothingEnabled' ? t[k] : (...a) => { calls.push(k); }),
+    set: (t, k, v) => { t[k] = v; return true; },
+  });
+  const canvas = { width: 128, height: 128, getContext: () => ctx };
+  Render.drawCompanion(canvas, { speciesId: 'fuchs', color: '#e8833a', mood: 'happy', frame: 0 });
+  assert(calls.filter((c) => c === 'fillRect').length > 100, 'viele Pixel, war: ' + calls.filter((c) => c === 'fillRect').length);
+  assertEq(ctx.imageSmoothingEnabled, false, 'Smoothing aus');
+});
+
 /* ---------- burn ---------- */
 
 test('burn: classify — deutsche Keyword-Heuristik liefert Mood', () => {
@@ -197,7 +228,7 @@ test('burn: Source-Guard — burn.js enthält keinen Storage-/Netzwerkzugriff', 
 
 test('sync: nur whitelistete Keys verlassen das Gerät, Client deaktiviert', () => {
   const payload = {
-    name: 'Momo', speciesId: 'wolke', color: '#bcd6f7', level: 3, xp: 150,
+    name: 'Momo', speciesId: 'fuchs', color: '#e8833a', level: 3, xp: 150,
     stats: { hydration: 80, focus: 90, energy: 70, happiness: 60 },
     moodLog: [{ mood: 'sad' }], burnText: 'VERBOTEN', ics: 'VERBOTEN', reminders: 'VERBOTEN',
   };
