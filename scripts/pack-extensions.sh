@@ -30,5 +30,10 @@ mv "$TMPF/manifest.firefox.json" "$TMPF/manifest.json"
 (cd "$TMPF" && zip -qr "$OUT/office-buddy-firefox.xpi" .)
 rm -rf "$TMPF"
 
+# Gemeinsamer Pixel-Renderer fürs Web-Dashboard (einzige Quelle: extension/ui/render.js)
+mkdir -p "$ROOT/server/web/vendor"
+cp "$ROOT/extension/ui/render.js" "$ROOT/server/web/vendor/render.js"
+
 echo "Extension-Pakete gebaut in $OUT:"
 ls -la "$OUT"
+echo "Renderer fürs Web-Dashboard: server/web/vendor/render.js"

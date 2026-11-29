@@ -1,8 +1,8 @@
 /*
- * tests/run-tests.js — 13 Node-Tests (npm test → 13/13).
+ * tests/run-tests.js — 16 Node-Tests (npm test → 16/16).
  * Bereiche: state (create/tick/care/level/clamp), species (Schleim als Alpha-Default),
- * render (mouthForMood), burn (classify, kein Text im Ergebnis, Source-Guard),
- * sync (nur whitelisted Keys), minigame.
+ * render (mouthForMood, 8-Bit-Pixel-Sprite: Palette/Zellen/Fake-Canvas),
+ * burn (classify, kein Text im Ergebnis, Source-Guard), sync (nur whitelisted Keys), minigame.
  */
 'use strict';
 
@@ -117,6 +117,51 @@ test('render: mouthForMood — happy → Lächeln, negative → Stirnrunzeln, so
   assertEq(Render.mouthForMood('sleepy').kind, 'flat', 'sleepy → flat');
   assertEq(Render.mouthForMood('neutral').kind, 'flat', 'neutral → flat');
   assertEq(Render.mouthForMood(undefined).kind, 'flat', 'undefined → flat');
+});
+
+test('render: pixelPalette — Outline dunkler als Fill, Glanz heller, Ink fix', () => {
+  const lum = (c) => {
+    if (c.charAt(0) === '#') {
+      const n = parseInt(c.slice(1), 16);
+      return 0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255);
+    }
+    const m = c.match(/rgb\((\d+),(\d+),(\d+)\)/);
+    return 0.299 * +m[1] + 0.587 * +m[2] + 0.114 * +m[3];
+  };
+  const pal = Render.pixelPalette('#5fd35f');
+  assertEq(pal.fill, '#5fd35f', 'fill = Farbe');
+  assert(lum(pal.outline) < lum(pal.fill), 'outline dunkler als fill');
+  assert(lum(pal.highlight) > lum(pal.fill), 'highlight heller als fill');
+  assertEq(pal.ink, '#1c1f2a', 'ink');
+});
+
+test('render: slimeCells — 16×16-Pixel-Sprite mit Body/Augen/Glanz/Mund je Mood, Blinzeln', () => {
+  const happy = Render.slimeCells('happy', false);
+  const types = {};
+  for (const c of happy) {
+    types[c.type] = true;
+    assert(c.x >= 0 && c.x < 16 && c.y >= 0 && c.y < 16, 'Zelle im 16×16-Gitter');
+  }
+  assert(types.fill && types.outline && types.eye && types.glint && types.highlight, 'fill/outline/eye/glint/highlight vorhanden');
+  const mouthHappy = happy.filter((c) => c.type === 'mouth').map((c) => c.x + ',' + c.y).sort().join(' ');
+  const mouthSad = Render.slimeCells('sad', false).filter((c) => c.type === 'mouth').map((c) => c.x + ',' + c.y).sort().join(' ');
+  assert(mouthHappy.length > 0 && mouthSad.length > 0, 'Mund-Pixel vorhanden');
+  assert(mouthHappy !== mouthSad, 'smile ≠ frown Pixel');
+  const blink = Render.slimeCells('happy', true);
+  assertEq(blink.filter((c) => c.type === 'eye').length, 0, 'blink: keine offenen Augen');
+});
+
+test('render: drawCompanion zeichnet harte Pixel (fillRect) mit Fake-Canvas, Smoothing aus', () => {
+  const calls = [];
+  const ctx = new Proxy({}, {
+    get: (t, k) => (k === 'imageSmoothingEnabled' ? t[k] : (...a) => { calls.push(k); }),
+    set: (t, k, v) => { t[k] = v; return true; },
+  });
+  const canvas = { width: 128, height: 128, getContext: () => ctx };
+  Render.drawCompanion(canvas, { speciesId: 'schleim', color: '#5fd35f', mood: 'happy', frame: 2 });
+  assert(calls.filter((c) => c === 'fillRect').length > 50, 'viele Pixel via fillRect, war: ' + calls.filter((c) => c === 'fillRect').length);
+  assertEq(ctx.imageSmoothingEnabled, false, 'imageSmoothingEnabled=false');
+  assert(calls.indexOf('clearRect') !== -1, 'clearRect aufgerufen');
 });
 
 /* ---------- burn ---------- */

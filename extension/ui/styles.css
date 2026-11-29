@@ -17,22 +17,32 @@ body {
   min-width: 260px;
 }
 
-h1 { font-size: 16px; margin: 0 0 8px; }
-h2 { font-size: 13px; margin: 12px 0 6px; color: var(--muted); }
+h1 {
+  font-size: 16px;
+  margin: 0 0 8px;
+  font-family: "Courier New", ui-monospace, monospace;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+h2 { font-size: 13px; margin: 12px 0 6px; color: var(--muted); font-family: "Courier New", ui-monospace, monospace; text-transform: uppercase; letter-spacing: 1px; }
 
 canvas#buddy {
   display: block;
   margin: 0 auto;
   image-rendering: pixelated;
   background: var(--panel);
-  border-radius: 8px;
+  border: 2px solid #10131c;
+  border-radius: 4px;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);
 }
 
 canvas#preview {
   display: block;
   margin: 8px auto 0;
+  image-rendering: pixelated;
   background: var(--panel);
-  border-radius: 8px;
+  border: 2px solid #10131c;
+  border-radius: 4px;
 }
 
 .stat { margin: 6px 0; }
@@ -46,13 +56,16 @@ button {
   min-width: 60px;
   padding: 8px 6px;
   border: none;
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--accent);
   color: #10131c;
-  font-weight: 600;
+  font-weight: 700;
+  font-family: "Courier New", ui-monospace, monospace;
   cursor: pointer;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45);
 }
-button.secondary { background: var(--panel); color: var(--text); }
+button:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.45); }
+button.secondary { background: var(--panel); color: var(--text); border: 1px solid #10131c; }
 button:hover { filter: brightness(1.1); }
 
 #mood { text-align: center; font-size: 12px; color: var(--muted); margin-top: 8px; }
@@ -81,5 +94,12 @@ select, input[type="text"] {
   border-radius: 6px;
 }
 .swatches { display: flex; gap: 6px; margin: 6px 0; }
-.swatch { width: 28px; height: 28px; border-radius: 6px; cursor: pointer; border: 2px solid transparent; }
-.swatch.selected { border-color: var(--text); }
+.swatch { width: 28px; height: 28px; border-radius: 4px; cursor: pointer; border: 2px solid #10131c; image-rendering: pixelated; }
+.swatch.selected { border-color: var(--text); box-shadow: 0 0 0 2px var(--accent); }
+
+/* Dev-Seite ui/sprites.html */
+.sprite-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.sprite-cell { text-align: center; }
+.sprite-cell canvas { image-rendering: pixelated; background: var(--panel); border: 2px solid #10131c; border-radius: 4px; }
+.sprite-label { font-size: 10px; color: var(--muted); font-family: "Courier New", ui-monospace, monospace; }
+.muted { color: var(--muted); font-size: 12px; }

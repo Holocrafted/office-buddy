@@ -9,53 +9,18 @@
     return { status: r.status, json: j };
   }
 
-  /* Mini-Renderer: Schleim = farbiges gerundetes Quadrat mit Augen + Lächeln.
-   * Fachliches Duplikat zu extension/ui/render.js (das Server-Image enthaelt die
-   * Extension nicht) — bei Aenderungen BEIDE pflegen. */
-  function roundRect(ctx, x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.arcTo(x + w, y, x + w, y + h, r);
-    ctx.arcTo(x + w, y + h, x, y + h, r);
-    ctx.arcTo(x, y + h, x, y, r);
-    ctx.arcTo(x, y, x + w, y, r);
-    ctx.closePath();
-  }
-
+  /* Pixel-Renderer: kommt aus server/web/vendor/render.js (Kopie von extension/ui/render.js,
+   * gebaut von scripts/pack-extensions.sh) — Fallback: einfaches farbiges Quadrat. */
   function drawCompanion(canvas, speciesId, color, mood) {
+    if (window.OfficeBuddyRender) {
+      window.OfficeBuddyRender.drawCompanion(canvas, { speciesId, color, mood, frame: 0 });
+      return;
+    }
     const ctx = canvas.getContext('2d');
     const S = Math.min(canvas.width, canvas.height);
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    if (speciesId !== 'schleim') {
-      ctx.fillStyle = color || '#9cc0ee';
-      ctx.fillRect(S * 0.2, S * 0.2, S * 0.6, S * 0.6);
-      return;
-    }
-    const u = S / 32;
-    ctx.fillStyle = color || '#5fd35f';
-    roundRect(ctx, 4 * u, 5 * u, 24 * u, 23 * u, 8 * u);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(0,0,0,0.25)';
-    ctx.lineWidth = u;
-    ctx.stroke();
-    ctx.fillStyle = 'rgba(255,255,255,0.45)';
-    ctx.beginPath();
-    ctx.ellipse(11.5 * u, 10.5 * u, 3.2 * u, 1.8 * u, -0.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#1c1f2a';
-    for (const ex of [12.5, 19.5]) {
-      ctx.beginPath();
-      ctx.arc(ex * u, 16.5 * u, 1.7 * u, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.strokeStyle = '#1c1f2a';
-    ctx.lineWidth = 1.3 * u;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    if (mood === 'happy') ctx.arc(16 * u, 19.5 * u, 6 * u, Math.PI * 0.15, Math.PI * 0.85);
-    else if (['sad', 'lonely', 'angry', 'stressed', 'anxious'].indexOf(mood) !== -1) ctx.arc(16 * u, 22.5 * u, 5 * u, Math.PI * 1.15, Math.PI * 1.85);
-    else { ctx.moveTo(10 * u, 20 * u); ctx.lineTo(22 * u, 20 * u); }
-    ctx.stroke();
+    ctx.fillStyle = color || '#9cc0ee';
+    ctx.fillRect(S * 0.2, S * 0.2, S * 0.6, S * 0.6);
   }
 
   const STAT_LABELS = { hydration: 'Hydration', focus: 'Fokus', energy: 'Energie', happiness: 'Glück' };
