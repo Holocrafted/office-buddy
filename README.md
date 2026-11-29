@@ -60,8 +60,15 @@ DOMAIN=office-buddy.example.com
 # erster Test ohne Authentik: local
 AUTH_MODE=local
 
+# --- Postgres (db-Service) — VOR DATABASE_URL definieren (compose interpoliert .env sequenziell);
+#     Werte mit $ quoten (z. B. '...') ---
+APP_POSTGRES_PASSWORD=change-me
+POSTGRES_USER=office
+POSTGRES_PASSWORD=${APP_POSTGRES_PASSWORD}
+POSTGRES_DB=office_buddy
+
 # --- App (server/) ---
-# APP_IMAGE nur setzen zum Pinnen/Rollback (Default in docker-compose.yml: ...:latest)
+# APP_IMAGE nur setzen zum Pinnen/Rollback (Default in docker-compose.yml: ghcr.io/holocrafted/...:latest)
 #APP_IMAGE=ghcr.io/holocrafted/office-buddy/server:sha-abc1234
 APP_PORT=3000
 APP_BASE_URL=https://${DOMAIN}
@@ -71,12 +78,6 @@ DEVICE_TOKEN_TTL_DAYS=30
 # Datenbank: Default auf den db-Service des Compose; bei eigener externer Postgres
 # hier auf deren Host zeigen (z. B. host.docker.internal:5432)
 DATABASE_URL=postgres://office:${APP_POSTGRES_PASSWORD}@db:5432/office_buddy
-
-# --- Postgres (db-Service des Compose) ---
-APP_POSTGRES_PASSWORD=change-me
-POSTGRES_USER=office
-POSTGRES_PASSWORD=${APP_POSTGRES_PASSWORD}
-POSTGRES_DB=office_buddy
 
 # --- Nur für erweitertes Compose: OIDC via Authentik (id.${DOMAIN}) ---
 OIDC_ISSUER=https://id.${DOMAIN}/application/o/office-buddy/
