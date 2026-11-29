@@ -1,7 +1,8 @@
 /*
- * tests/run-tests.js — 10 Node-Tests für Phase 1 (npm test → 10/10).
- * Bereiche: state (create/tick/care/level/clamp), burn (classify, kein Text im
- * Ergebnis, Source-Guard), sync (nur whitelisted Keys), minigame.
+ * tests/run-tests.js — 13 Node-Tests (npm test → 13/13).
+ * Bereiche: state (create/tick/care/level/clamp), species (Schleim als Alpha-Default),
+ * render (mouthForMood), burn (classify, kein Text im Ergebnis, Source-Guard),
+ * sync (nur whitelisted Keys), minigame.
  */
 'use strict';
 
@@ -10,6 +11,7 @@ const path = require('path');
 
 const State = require('../extension/lib/state.js');
 const Species = require('../extension/lib/species.js');
+const Render = require('../extension/ui/render.js');
 const Minigame = require('../extension/lib/minigame.js');
 const Burn = require('../extension/lib/burn.js');
 const Sync = require('../extension/lib/sync.js');
@@ -79,6 +81,42 @@ test('state: clamp — Stats bleiben in 0–100', () => {
   State.tick(c, { decayModifier: 5 }, 3000);
   assert(c.stats.hydration >= 0, 'clamp unten (>= 0), war ' + c.stats.hydration);
   assertEq(c.stats.hydration, 0, 'clamp unten exakt 0');
+});
+
+/* ---------- species (Alpha: Schleim) ---------- */
+
+test('species: Schleim ist erste Spezies mit 4 Farben + gültiger Farbauswahl', () => {
+  const list = Species.listSpecies();
+  assertEq(list[0].id, 'schleim', 'schleim ist erste Spezies (Alpha-Default)');
+  assertEq(list.length, 4, 'insgesamt 4 Spezies');
+  const slime = Species.getSpecies('schleim');
+  assertEq(slime.type, 'slime', 'type slime');
+  assertEq(slime.colors.length, 4, '4 Farben');
+  for (const c of slime.colors) assert(Species.isValidColor('schleim', c), 'Farbe gültig: ' + c);
+  assert(!Species.isValidColor('schleim', '#ff0000'), 'fremde Farbe abgelehnt');
+  assert(!Species.isValidColor('unbekannt', '#5fd35f'), 'unbekannte Spezies abgelehnt');
+});
+
+test('state: Schleim — create + tick mit decayModifier 1.0', () => {
+  const c = State.createCompanion('Glibber', 'schleim', '#5fd35f', 1000);
+  assertEq(c.speciesId, 'schleim', 'speciesId gespeichert');
+  State.tick(c, Species.getSpecies('schleim'), 2000);
+  assertEq(c.stats.hydration, 92, 'decay 8 × 1.0');
+  assertEq(c.mood, 'happy', 'alle Stats > 60 → happy');
+});
+
+/* ---------- render (Schleim-Gesicht) ---------- */
+
+test('render: mouthForMood — happy → Lächeln, negative → Stirnrunzeln, sonst flach', () => {
+  assertEq(Render.mouthForMood('happy').kind, 'smile', 'happy → smile');
+  assert(Render.mouthForMood('happy').depth > 0, 'smile hat Tiefe');
+  assertEq(Render.mouthForMood('sad').kind, 'frown', 'sad → frown');
+  assertEq(Render.mouthForMood('lonely').kind, 'frown', 'lonely → frown');
+  assertEq(Render.mouthForMood('thirsty').kind, 'flat', 'thirsty → flat');
+  assertEq(Render.mouthForMood('screen-tired').kind, 'flat', 'screen-tired → flat');
+  assertEq(Render.mouthForMood('sleepy').kind, 'flat', 'sleepy → flat');
+  assertEq(Render.mouthForMood('neutral').kind, 'flat', 'neutral → flat');
+  assertEq(Render.mouthForMood(undefined).kind, 'flat', 'undefined → flat');
 });
 
 /* ---------- burn ---------- */

@@ -28,6 +28,13 @@ canvas#buddy {
   border-radius: 8px;
 }
 
+canvas#preview {
+  display: block;
+  margin: 8px auto 0;
+  background: var(--panel);
+  border-radius: 8px;
+}
+
 .stat { margin: 6px 0; }
 .stat label { font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; }
 .bar { height: 8px; background: var(--panel); border-radius: 4px; overflow: hidden; }

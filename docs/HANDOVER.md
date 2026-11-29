@@ -1,6 +1,6 @@
 # Office Buddy — Handover / Konzept-Dokument
 
-Stand: Grundkonzept abgeschlossen. Phase 1 (Extension-Scaffold) und Phase 2 (Server-Grundgerüst) sind gebaut und getestet (npm test 10/10, npm run test:server 8/8, npm run test:integration 23/23). Dieses Dokument ist die Spezifikation für die weiteren Phasen.
+Stand: Grundkonzept abgeschlossen. Phase 1 (Extension-Scaffold) und Phase 2 (Server-Grundgerüst) sind gebaut und getestet (npm test 13/13, npm run test:server 8/8, npm run test:integration 23/23). PreRelease Alpha: erste Spezies „Schleim" (farbiger Quadrat-Slime mit lächelndem Gesicht) mit allen Grundfunktionen (Onboarding inkl. Live-Vorschau, Care, Minigame, Burn, Reminder) ist fertig. Dieses Dokument ist die Spezifikation für die weiteren Phasen.
 
 ## 1. Vision
 
@@ -47,7 +47,7 @@ extension/
   background.js            # alarms, care-tick, Message-Hub, Persistenz
   lib/
     state.js               # State-Machine (s.u.), UMD, node-testbar
-    species.js             # 3 Spezies + Farbvarianten + Modifikatoren
+    species.js             # 4 Spezies (Schleim zuerst) + Farbvarianten + Modifikatoren
     storage.js             # chrome.storage.local Wrapper (Keys: companion/settings/moodLog)
     reminders.js           # chrome.alarms + notifications
     minigame.js            # Scoring (rein)
@@ -58,7 +58,7 @@ extension/
     onboarding.html/.js    # Name + Spezies + Farbe
     minigame.html/.js      # Reaktionsspiel im Tab
     burn.html/.js          # Sorgen loswerden + Burn-Animation
-    render.js              # Canvas-Dev-Art (Platzhalter bis Künstler-Assets)
+    render.js              # Canvas-Render: Schleim (Quadrat + lächelndes Gesicht), sonst Dev-Platzhalter
     api.js                 # runtime.sendMessage Client
     styles.css
 tests/run-tests.js         # npm test
@@ -70,13 +70,13 @@ State-Machine (Konstanten):
 - Mood aus niedrigstem Stat: hydration→`thirsty`, focus→`screen-tired`, energy→`sleepy`, happiness→`lonely`; alle > 60 → `happy`.
 - XP-Schwellen: `[0, 50, 150, 300, 600, 1000, 1500, 2500, 4000]` → Level = Index+1.
 - Care-Aktionen: `drink` (hydration +30, +10 XP), `break` (focus +30, +10 XP), `pet` (happiness +15, +5 XP).
-- Spezies: Spross (leaf), Kaffee-Kobold (gremlin), Wolke (cloud), je 4 Farben + Decay-Modifikatoren.
+- Spezies: Schleim (slime, Alpha-Default), Spross (leaf), Kaffee-Kobold (gremlin), Wolke (cloud), je 4 Farben + Decay-Modifikatoren.
 - Reminder (Defaults): drink alle 60 Min, break alle 90 Min; Notification, Klick öffnet Popup/Tab.
 - Minigame: 5 Runden "klick bei Grün", Score = Σ max(0, 1200 − ms), XP = round(Score/100).
 - Burn: Moods `stressed/sad/angry/anxious/neutral` per Keyword; Reaktions-Pool je Mood mit `anim` (hug/pat/listen/calm); `createBurnSession` liefert NIEMALS den Text zurück; nur `recordMood(mood)` persistiert (lokal, max 200 Einträge).
 - Background-Message-Hub: `getState | create | care | minigameResult | recordMood`.
 - Sync: `SYNC_WHITELIST = ['name','speciesId','color','level','xp','stats']`; `syncClient.enabled = false` in Phase 1.
-- Tests: 10 Node-Tests — state (create/tick/care/level/clamp), burn (classify, kein Text im Ergebnis, Source-Guard: kein chrome.storage/localStorage/fetch/XHR in burn.js), sync (nur whitelisted Keys), minigame. `npm test` → 10/10.
+- Tests: 13 Node-Tests — state (create/tick/care/level/clamp, Schleim-Tick), species (Schleim als erste Spezies + Farbauswahl), render (mouthForMood: happy→smile, negativ→frown, sonst flat), burn (classify, kein Text im Ergebnis, Source-Guard: kein chrome.storage/localStorage/fetch/XHR in burn.js), sync (nur whitelisted Keys), minigame. `npm test` → 13/13.
 
 Firefox-Dev-Load: `cp -r extension /tmp/ob-ff && cp extension/manifest.firefox.json /tmp/ob-ff/manifest.json`, dann `about:debugging` → Load Temporary Add-on. Chrome/Edge: `chrome://extensions` → Entwicklermodus → entpackt laden → `extension/`.
 
