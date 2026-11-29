@@ -43,12 +43,15 @@ Die `.env` liegt nur auf dem Server (gitignored).
 ```bash
 ssh <server>
 cd /opt/office-buddy
-docker compose pull app                 # zieht APP_IMAGE (Default: latest)
-docker compose up -d                    # minimales Compose: kein build nötig
+docker compose -f docker-compose.yml -f docker-compose.traefik.yml pull app
+docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d
 docker image prune -f
-curl -fsS "http://127.0.0.1:${APP_PORT:-3000}/health"    # -> {"ok":true,...}
 docker compose ps
+set -a; . ./.env; set +a
+curl -fsS "https://${DOMAIN}/health"    # über Traefik -> {"ok":true,...}
 ```
+
+Die App veröffentlicht keinen Host-Port — sie ist nur über Traefik erreichbar (Override `docker-compose.traefik.yml`, Netzwerk `web`). Debug im Container: `docker compose exec app wget -qO- "http://127.0.0.1:${APP_PORT:-3000}/health"`.
 
 Läuft auf dem Server bereits ein eigener Traefik (Docker-Provider aktiv, externes Netzwerk `web`), nutzt du den Override `docker-compose.traefik.yml`:
 

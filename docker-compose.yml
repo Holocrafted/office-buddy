@@ -9,8 +9,9 @@ services:
       - .env
     depends_on:
       - db
-    ports:
-      - "${APP_PORT:-3000}:${APP_PORT:-3000}"
+    # Kein ports-Mapping: die App ist nur ueber Traefik erreichbar (externes Netzwerk web,
+    # siehe docker-compose.traefik.yml). Ohne eigenen Proxy temporaer ergaenzen:
+    #   ports: - "${APP_PORT:-3000}:${APP_PORT:-3000}"
 
   db:
     image: postgres:16-alpine
