@@ -1,6 +1,8 @@
 # Images & Deploy auf den eigenen Server
 
-CI/CD-Kette: `ci.yml` (Tests bei jedem PR/Push) → `docker-build.yml` (Image nach GHCR). Der Deploy selbst erfolgt **manuell vom Server aus**.
+CI/CD: `ci.yml` (Tests bei jedem PR/Push) → `docker-build.yml` (Image nach GHCR). Der Deploy selbst erfolgt **manuell vom Server aus**.
+
+Die `docker-compose.yml` im Repo enthält **nur die App** und zieht das Image aus GHCR. Datenbank und Reverse Proxy laufen auf dem Server selbst (bestehende Infrastruktur) und werden über die `.env` konfiguriert. Den vollen Stack (Traefik + Postgres + Authentik) als docker-compose-Beispiel findest du in der [README.md](../README.md).
 
 ## Image-Tags
 
@@ -24,27 +26,36 @@ GHCR-Package öffentlich machen (Repo → Packages → `server` → Package sett
 ```bash
 sudo mkdir -p /opt/office-buddy && sudo chown "$USER" /opt/office-buddy
 cd /opt/office-buddy
-git clone https://github.com/Holocrafted/office-buddy.git .   # nur für docker-compose.yml, oder Datei manuell kopieren
-cp .env.example .env   # anpassen: DOMAIN, Secrets, APP_IMAGE=ghcr.io/Holocrafted/office-buddy/server:latest
+git clone https://github.com/Holocrafted/office-buddy.git . && git checkout build   # liefert docker-compose.yml (nur App) + .env.example
+cp .env.example .env   # anpassen — komplettes Beispiel siehe README.md
+# .env-Kern: DOMAIN, AUTH_MODE=local (erster Test), APP_PORT, APP_BASE_URL,
+# SESSION_SECRET, DEVICE_TOKEN_SECRET, DATABASE_URL (zeigt auf die vorhandene Postgres,
+# z. B. postgres://office:geheim@host.docker.internal:5432/office_buddy)
+# APP_IMAGE nur setzen zum Pinnen/Rollback (Default in compose: ghcr.io/Holocrafted/office-buddy/server:latest)
 # Voraussetzungen: docker + compose-Plugin, curl
 ```
 
-Die `.env` liegt nur auf dem Server (gitignored). `APP_IMAGE` zeigt auf das GHCR-Image; lokal/dev bleibt der Default `office-buddy-app:local` mit `build: ./server` unverändert.
+Die `.env` liegt nur auf dem Server (gitignored).
 
 ## Deploy (vom Server aus)
 
 ```bash
 ssh <server>
 cd /opt/office-buddy
-docker compose pull app                 # zieht APP_IMAGE (latest)
-docker compose up -d --no-build         # kein lokaler Build
+docker compose pull app                 # zieht APP_IMAGE (Default: latest)
+docker compose up -d                    # minimales Compose: kein build nötig
 docker image prune -f
-# Health-Check (nach set -a; . ./.env):
-curl -kfsS --resolve "${DOMAIN}:443:127.0.0.1" "https://${DOMAIN}/health"
+curl -fsS "http://127.0.0.1:${APP_PORT:-3000}/health"    # -> {"ok":true,...}
 docker compose ps
 ```
 
-Der Deploy legt ein leeres `server/`-Verzeichnis an (falls nicht vorhanden), damit Compose den Build-Context mit `--no-build` nicht anfassen muss: `mkdir -p server`.
+Läuft auf dem Server bereits ein eigener Reverse Proxy (z. B. Traefik), kann die App daran angehängt werden — die nötigen Labels stehen im erweiterten Compose in der README. Ohne eigenen Proxy ist die App über `ports: ${APP_PORT:-3000}:3000` erreichbar.
+
+## Smoke-Test gegen den Live-Server
+
+```bash
+BASE="https://${DOMAIN}" node scripts/smoke-test.js    # bzw. http://127.0.0.1:${APP_PORT:-3000}
+```
 
 ## Rollback
 
@@ -52,5 +63,5 @@ Alten Tag deployen — in der `.env` z. B. `APP_IMAGE=ghcr.io/Holocrafted/office
 
 ## Hinweise
 
-- Traefik lädt Zertifikate via Let's Encrypt; `DOMAIN` muss öffentlich auf den Server zeigen.
-- `docker compose up --build` lokal baut weiterhin aus `./server` (Default-Image `office-buddy-app:local`).
+- Traefik/Let's Encrypt entfällt im minimalen Compose — TLS macht der vorhandene Proxy des Servers (oder `APP_BASE_URL` + `APP_PORT` direkt).
+- `DOMAIN` muss öffentlich auf den Server zeigen, wenn die App unter `https://${DOMAIN}` laufen soll (OIDC-Callbacks, Pairing-URL).
