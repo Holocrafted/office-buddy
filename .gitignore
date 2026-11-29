@@ -1,6 +1,7 @@
 node_modules/
 dist/
 server/web/download/
+server/web/vendor/
 .env
 *.db
 *.db-wal
