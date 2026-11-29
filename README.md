@@ -31,15 +31,15 @@ die DB läuft als eigener Container im Volume `app_db`. Reverse Proxy kommt vom 
 
 ```bash
 cd /opt/office-buddy            # enthält docker-compose.yml + .env
-cp .env.example .env            # anpassen, siehe Beispiel unten; APP_PORT auf freien Host-Port setzen
-                                # (Check: ss -tlnp | grep :3000 — "port is already allocated" heißt belegt)
-docker compose pull app
-docker compose up -d
+cp .env.example .env            # anpassen, siehe Beispiel unten
+docker compose -f docker-compose.yml -f docker-compose.traefik.yml pull
+docker compose -f docker-compose.yml -f docker-compose.traefik.yml up -d
 docker image prune -f
-curl -fsS "http://127.0.0.1:${APP_PORT:-3000}/health"    # -> {"ok":true,...}
+set -a; . ./.env; set +a
+curl -fsS "https://${DOMAIN}/health"    # über Traefik -> {"ok":true,...}
 ```
 
-`ports` mappt `${APP_PORT}:${APP_PORT}` (Host:Container) — die App lauscht im Container auf `APP_PORT`.
+Die App veröffentlicht **keinen Host-Port** — erreichbar nur über Traefik (Netzwerk `web`, Override `docker-compose.traefik.yml`). Debug direkt im Container: `docker compose exec app wget -qO- "http://127.0.0.1:${APP_PORT:-3000}/health"`. Ohne eigenen Proxy kannst du in der Compose temporär `ports: - "${APP_PORT:-3000}:${APP_PORT:-3000}"` eintragen (Host-Port muss frei sein).
 
 ### Mit bereits laufendem Traefik (externes Netzwerk `web`)
 
