@@ -16,8 +16,12 @@ services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
-    env_file:
-      - .env
+    environment:
+      # compose interpoliert diese Werte aus der .env (reihenfolgeunabhaengig);
+      # env_file wuerde NICHT interpoliert — deshalb hier environment statt env_file
+      POSTGRES_USER: ${POSTGRES_USER:-office}
+      POSTGRES_PASSWORD: ${APP_POSTGRES_PASSWORD:?APP_POSTGRES_PASSWORD fehlt in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-office_buddy}
     volumes:
       - app_db:/var/lib/postgresql/data
 

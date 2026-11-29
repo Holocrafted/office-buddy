@@ -37,6 +37,15 @@ const SCHEMA = `
 `;
 
 async function openDb(connectionString) {
+  if (String(connectionString).indexOf('${') !== -1) {
+    throw new Error('DATABASE_URL enthaelt ${...} — env_file wird von compose nicht interpoliert; in .env literal eintragen');
+  }
+  const { parse } = require('pg-connection-string');
+  try {
+    parse(connectionString);
+  } catch (e) {
+    throw new Error('DATABASE_URL ungueltig (' + (e.code || e.message) + ') — in .env literal eintragen; Sonderzeichen im Passwort URL-kodieren (z. B. @ -> %40)');
+  }
   const pool = new Pool({ connectionString });
   await pool.query(SCHEMA);
   return pool;
