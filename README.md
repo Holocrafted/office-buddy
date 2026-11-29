@@ -24,10 +24,10 @@ DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/office_buddy_test npm r
 
 ## Server-Deploy (GHCR-Image, minimal)
 
-Die `docker-compose.yml` im Repo enthält **nur die App** und zieht das fertige Image aus GHCR
+Die `docker-compose.yml` im Repo enthält **App + Postgres (`db`)**: die App zieht das fertige Image aus GHCR
 (Default `ghcr.io/Holocrafted/office-buddy/server:latest` — jeder CI-Build bekommt den Tag `latest`;
-zum Pinnen/Rollback `APP_IMAGE` in der `.env` setzen, z. B. `.../server:sha-abc1234` oder `...:v0.2.0`).
-Datenbank und Reverse Proxy kommen vom Server selbst (z. B. bestehende Postgres/Traefik), konfiguriert über die `.env`.
+zum Pinnen/Rollback `APP_IMAGE` in der `.env` setzen, z. B. `.../server:sha-abc1234` oder `...:v0.2.0`),
+die DB läuft als eigener Container im Volume `app_db`. Reverse Proxy kommt vom Server selbst (z. B. bestehender Traefik), konfiguriert über die `.env`.
 
 ```bash
 cd /opt/office-buddy            # enthält docker-compose.yml + .env
@@ -56,11 +56,11 @@ APP_BASE_URL=https://${DOMAIN}
 SESSION_SECRET=change-me-long-random
 DEVICE_TOKEN_SECRET=change-me-long-random
 DEVICE_TOKEN_TTL_DAYS=30
-# Datenbank: hier auf die vorhandene Postgres des Servers zeigen
-# (minimales Compose hat keinen db-Service; das erweiterte Compose unten hat einen)
-DATABASE_URL=postgres://office:geheim@host.docker.internal:5432/office_buddy
+# Datenbank: Default auf den db-Service des Compose; bei eigener externer Postgres
+# hier auf deren Host zeigen (z. B. host.docker.internal:5432)
+DATABASE_URL=postgres://office:${APP_POSTGRES_PASSWORD}@db:5432/office_buddy
 
-# --- Nur für erweitertes Compose (App-Postgres als db-Service) ---
+# --- Postgres (db-Service des Compose) ---
 APP_POSTGRES_PASSWORD=change-me
 POSTGRES_USER=office
 POSTGRES_PASSWORD=${APP_POSTGRES_PASSWORD}

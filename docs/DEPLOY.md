@@ -2,7 +2,7 @@
 
 CI/CD: `ci.yml` (Tests bei jedem PR/Push) → `docker-build.yml` (Image nach GHCR). Der Deploy selbst erfolgt **manuell vom Server aus**.
 
-Die `docker-compose.yml` im Repo enthält **nur die App** und zieht das Image aus GHCR. Datenbank und Reverse Proxy laufen auf dem Server selbst (bestehende Infrastruktur) und werden über die `.env` konfiguriert. Den vollen Stack (Traefik + Postgres + Authentik) als docker-compose-Beispiel findest du in der [README.md](../README.md).
+Die `docker-compose.yml` im Repo enthält **App + Postgres (`db`)** — die App zieht das Image aus GHCR, die DB läuft als eigener Container im Volume `app_db`. Reverse Proxy läuft auf dem Server selbst (bestehende Infrastruktur) und wird über die `.env` konfiguriert. Den vollen Stack zusätzlich mit Traefik + Authentik als docker-compose-Beispiel findest du in der [README.md](../README.md).
 
 ## Image-Tags
 
@@ -29,8 +29,9 @@ cd /opt/office-buddy
 git clone https://github.com/Holocrafted/office-buddy.git . && git checkout build   # liefert docker-compose.yml (nur App) + .env.example
 cp .env.example .env   # anpassen — komplettes Beispiel siehe README.md
 # .env-Kern: DOMAIN, AUTH_MODE=local (erster Test), APP_PORT, APP_BASE_URL,
-# SESSION_SECRET, DEVICE_TOKEN_SECRET, DATABASE_URL (zeigt auf die vorhandene Postgres,
-# z. B. postgres://office:geheim@host.docker.internal:5432/office_buddy)
+# SESSION_SECRET, DEVICE_TOKEN_SECRET, APP_POSTGRES_PASSWORD,
+# DATABASE_URL (Default: postgres://office:${APP_POSTGRES_PASSWORD}@db:5432/office_buddy —
+# bei eigener externer Postgres hier auf deren Host zeigen, z. B. host.docker.internal)
 # APP_IMAGE nur setzen zum Pinnen/Rollback (Default in compose: ghcr.io/Holocrafted/office-buddy/server:latest)
 # Voraussetzungen: docker + compose-Plugin, curl
 ```
@@ -50,6 +51,12 @@ docker compose ps
 ```
 
 Läuft auf dem Server bereits ein eigener Reverse Proxy (z. B. Traefik), kann die App daran angehängt werden — die nötigen Labels stehen im erweiterten Compose in der README. Ohne eigenen Proxy ist die App über `ports: ${APP_PORT:-3000}:3000` erreichbar.
+
+## DB-Backup
+
+```bash
+docker compose exec -T db pg_dump -U "${POSTGRES_USER:-office}" "${POSTGRES_DB:-office_buddy}" > backup-$(date +%F).sql
+```
 
 ## Smoke-Test gegen den Live-Server
 

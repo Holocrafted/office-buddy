@@ -21,7 +21,7 @@
    compose: traefik, app, db (Postgres), authentik-server/worker/db/redis
 ```
 
-Hinweis: die ausgelieferte `docker-compose.yml` enthält nur die App (GHCR-Image, Default `latest`); das erweiterte Compose mit Traefik/Postgres/Authentik ist als Beispiel in der README dokumentiert.
+Hinweis: die ausgelieferte `docker-compose.yml` enthält App (GHCR-Image, Default `latest`) + Postgres (`db`); das erweiterte Compose zusätzlich mit Traefik/Authentik ist als Beispiel in der README dokumentiert.
 
 ## Auth — zwei gleichwertige Modi
 
