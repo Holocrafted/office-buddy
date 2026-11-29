@@ -25,8 +25,8 @@ DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/office_buddy_test npm r
 ## CI/CD
 
 - `.github/workflows/ci.yml` — bei jedem PR/Push auf `main`: Unit-Tests + Integrationstest (Postgres als Service-Container)
-- `.github/workflows/docker-build.yml` — baut `server/` als Docker-Image und pusht nach `ghcr.io/<owner>/office-buddy/server` (Tags: Branch, `sha-<hash>`, `latest` auf `main`/`v*`, SemVer bei `v*`-Tags); bei PRs nur Build-Check ohne Push
-- `.github/workflows/deploy.yml` — deployt das Image per SSH auf den eigenen Server (`docker compose pull` + `up -d --no-build` + Health-Check). Auslöser: erfolgreicher Image-Build auf `main` oder manuell per Workflow-Dispatch. Details: [docs/DEPLOY.md](docs/DEPLOY.md)
+- `.github/workflows/docker-build.yml` — baut `server/` als Docker-Image und pusht nach `ghcr.io/<owner>/office-buddy/server`; **jeder Build bekommt immer den Tag `latest`** (plus Branch, `sha-<hash>`, SemVer bei `v*`-Tags); bei PRs nur Build-Check ohne Push
+- Deploy erfolgt manuell vom Server aus (`docker compose pull` + `up -d --no-build` auf das `latest`-Image) — siehe [docs/DEPLOY.md](docs/DEPLOY.md)
 
 ## Entwicklung
 

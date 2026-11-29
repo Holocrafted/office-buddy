@@ -1,53 +1,56 @@
-# Deploy auf den eigenen Server
+# Images & Deploy auf den eigenen Server
 
-CI/CD-Kette: `ci.yml` (Tests) → `docker-build.yml` (Image nach GHCR) → `deploy.yml` (SSH-Deploy auf den Server).
+CI/CD-Kette: `ci.yml` (Tests bei jedem PR/Push) → `docker-build.yml` (Image nach GHCR). Der Deploy selbst erfolgt **manuell vom Server aus**.
 
-## Einmalig einrichten
+## Image-Tags
 
-### 1. GitHub-Secrets (Repo → Settings → Secrets and variables → Actions)
+Jeder gepushte Build bekommt **immer** den Tag `latest` — plus:
 
-| Secret | Pflicht | Bedeutung |
-|---|---|---|
-| `DEPLOY_HOST` | ja | Hostname/IP des Servers |
-| `DEPLOY_USER` | ja | SSH-Benutzer (muss Docker-Rechte haben, z. B. in Gruppe `docker`) |
-| `DEPLOY_SSH_KEY` | ja | privater SSH-Key eines dedizierten Deploy-Keys (Inhalt der Datei, mit Zeilenumbruch am Ende) |
-| `DEPLOY_PORT` | nein | SSH-Port, Default `22` |
-| `DEPLOY_PATH` | nein | Zielverzeichnis auf dem Server, Default `/opt/office-buddy` |
-| `DEPLOY_GHCR_USER` / `DEPLOY_GHCR_TOKEN` | nein | nur nötig, wenn das GHCR-Package **privat** ist (PAT mit `read:packages`) |
+| Tag | Wann |
+|---|---|
+| `latest` | jeder Build (push auf `main`, Tag `v*`, manueller Dispatch) |
+| `main` / Branch-Name | push auf Branch |
+| `sha-<hash>` | jeder Build (exakter Commit) |
+| `vX.Y.Z`, `vX.Y` | bei Git-Tag `v*` |
 
-Deploy-Key anlegen und eintragen:
+Image: `ghcr.io/<owner>/office-buddy/server` (z. B. `ghcr.io/Holocrafted/office-buddy/server:latest`)
 
-```bash
-ssh-keygen -t ed25519 -f ~/.ssh/office_buddy_deploy -N '' -C 'office-buddy-deploy'
-# Public Key auf dem Server in ~/.ssh/authorized_keys des DEPLOY_USER eintragen,
-# privaten Key als Secret DEPLOY_SSH_KEY im Repo hinterlegen
-```
+Bauen ausgelöst durch: Push auf `main`, Tag `v*`, oder manuell via Actions → Docker-Image → Run workflow. Bei PRs läuft nur ein Build-Check ohne Push.
 
-GHCR-Package öffentlich machen (Repo → Packages → `server` → Package settings → Change visibility → Public), dann ist kein GHCR-Login auf dem Server nötig.
+GHCR-Package öffentlich machen (Repo → Packages → `server` → Package settings → Change visibility → Public), dann braucht der Server keinen Login. Sonst einmalig: `echo <PAT mit read:packages> | docker login ghcr.io -u <user> --password-stdin`.
 
-### 2. Server vorbereiten
+## Server einmalig vorbereiten
 
 ```bash
 sudo mkdir -p /opt/office-buddy && sudo chown "$USER" /opt/office-buddy
 cd /opt/office-buddy
-cp <repo>/.env.example .env   # dann anpassen: DOMAIN, Secrets, APP_IMAGE=ghcr.io/<owner>/office-buddy/server:latest
+git clone https://github.com/Holocrafted/office-buddy.git .   # nur für docker-compose.yml, oder Datei manuell kopieren
+cp .env.example .env   # anpassen: DOMAIN, Secrets, APP_IMAGE=ghcr.io/Holocrafted/office-buddy/server:latest
 # Voraussetzungen: docker + compose-Plugin, curl
 ```
 
-Die `.env` liegt nur auf dem Server (gitignored) und wird vom Deploy nicht überschrieben.
+Die `.env` liegt nur auf dem Server (gitignored). `APP_IMAGE` zeigt auf das GHCR-Image; lokal/dev bleibt der Default `office-buddy-app:local` mit `build: ./server` unverändert.
 
-## Ablauf
+## Deploy (vom Server aus)
 
-1. Push auf `main` (oder Tag `v*`): `docker-build.yml` baut `server/` und pusht `ghcr.io/<owner>/office-buddy/server` mit Tags `main`/`sha-<hash>`/`latest` (bzw. SemVer beim Tag).
-2. Nach erfolgreichem Build startet `deploy.yml` automatisch (`workflow_run`): kopiert `docker-compose.yml` per SCP nach `$DEPLOY_PATH`, dann per SSH:
-   - `docker compose pull app` (zieht `APP_IMAGE` = GHCR-Image)
-   - `docker compose up -d --no-build` (kein lokaler Build auf dem Server)
-   - `docker image prune -f`
-   - Health-Check: `curl --resolve $DOMAIN:443:127.0.0.1 https://$DOMAIN/health` (30 Versuche à 2 s)
-3. Manueller Deploy eines bestimmten Tags: Actions → Deploy → Run workflow → `tag` (z. B. `sha-abc1234` oder `v0.2.0`). Das ist auch der Rollback: alten Tag erneut deployen.
+```bash
+ssh <server>
+cd /opt/office-buddy
+docker compose pull app                 # zieht APP_IMAGE (latest)
+docker compose up -d --no-build         # kein lokaler Build
+docker image prune -f
+# Health-Check (nach set -a; . ./.env):
+curl -kfsS --resolve "${DOMAIN}:443:127.0.0.1" "https://${DOMAIN}/health"
+docker compose ps
+```
+
+Der Deploy legt ein leeres `server/`-Verzeichnis an (falls nicht vorhanden), damit Compose den Build-Context mit `--no-build` nicht anfassen muss: `mkdir -p server`.
+
+## Rollback
+
+Alten Tag deployen — in der `.env` z. B. `APP_IMAGE=ghcr.io/Holocrafted/office-buddy/server:sha-<hash>` oder `...:v0.2.0` setzen und die Deploy-Befehle oben wiederholen.
 
 ## Hinweise
 
-- Lokal/dev bleibt `docker compose up --build` mit `build: ./server` und Default-Image `office-buddy-app:local` unverändert; `APP_IMAGE` in der `.env` schaltet nur die Image-Quelle um.
-- Auf dem Server genügt `docker-compose.yml` + `.env` — der Deploy legt ein leeres `server/`-Verzeichnis an, damit Compose den Build-Context nicht anfasst (`--no-build`).
 - Traefik lädt Zertifikate via Let's Encrypt; `DOMAIN` muss öffentlich auf den Server zeigen.
+- `docker compose up --build` lokal baut weiterhin aus `./server` (Default-Image `office-buddy-app:local`).
