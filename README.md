@@ -31,12 +31,15 @@ die DB läuft als eigener Container im Volume `app_db`. Reverse Proxy kommt vom 
 
 ```bash
 cd /opt/office-buddy            # enthält docker-compose.yml + .env
-cp .env.example .env            # anpassen, siehe Beispiel unten
+cp .env.example .env            # anpassen, siehe Beispiel unten; APP_PORT auf freien Host-Port setzen
+                                # (Check: ss -tlnp | grep :3000 — "port is already allocated" heißt belegt)
 docker compose pull app
 docker compose up -d
 docker image prune -f
 curl -fsS "http://127.0.0.1:${APP_PORT:-3000}/health"    # -> {"ok":true,...}
 ```
+
+`ports` mappt `${APP_PORT}:${APP_PORT}` (Host:Container) — die App lauscht im Container auf `APP_PORT`.
 
 ### Mit bereits laufendem Traefik (externes Netzwerk `web`)
 
