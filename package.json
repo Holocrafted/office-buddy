@@ -1,6 +1,6 @@
 {
   "name": "office-buddy",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "private": true,
   "description": "Pixeliger Office-Companion im Tamagotchi-Stil (MV3 Browser-Extension, lokal-first)",
   "scripts": {

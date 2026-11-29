@@ -18,7 +18,7 @@ function assert(cond, msg) { if (!cond) throw new Error(msg); }
 
 test('whitelist: nur whitelistete Keys passieren', () => {
   const v = whitelist.validateSyncPayload({
-    name: 'Momo', speciesId: 'wolke', color: '#bcd6f7', level: 3, xp: 150,
+    name: 'Momo', speciesId: 'fuchs', color: '#e8833a', level: 3, xp: 150,
     stats: { hydration: 80, focus: 90, energy: 70, happiness: 60 },
   });
   assert(v.ok, 'valider Payload ok');

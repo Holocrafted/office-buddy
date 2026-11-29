@@ -1,6 +1,6 @@
 # Office Buddy — Handover / Konzept-Dokument
 
-Stand: Grundkonzept abgeschlossen. Phase 1 (Extension-Scaffold) und Phase 2 (Server-Grundgerüst + Web-Dashboard) sind gebaut und getestet (npm test 16/16, npm run test:background 9/9, npm run test:server 10/10, npm run test:integration 31/31). Web-Dashboard (`server/web/index.html` + `app.js`): Login/SSO + Companion-Setup via `GET /api/species`, `GET /api/me`, `POST /api/companion` + Extension-Downloads unter `/download/` (gebaut von `scripts/pack-extensions.sh` im Image-Build) + Pairing-Button. Die Spezies-Definition ist serverseitig in `server/lib/species.js` gedoppelt (Extension arbeitet offline) — bei Änderungen BEIDE pflegen. PreRelease Alpha: erste Spezies „Schleim" (farbiger Quadrat-Slime mit lächelndem Gesicht) mit allen Grundfunktionen (Onboarding inkl. Live-Vorschau, Care, Minigame, Burn, Reminder) ist fertig. Dieses Dokument ist die Spezifikation für die weiteren Phasen.
+Stand: Grundkonzept abgeschlossen. Phase 1 (Extension-Scaffold) und Phase 2 (Server-Grundgerüst + Web-Dashboard) sind gebaut und getestet (npm test 18/18, npm run test:background 9/9, npm run test:server 10/10, npm run test:integration 31/31). Web-Dashboard (`server/web/index.html` + `app.js`): Login/SSO + Companion-Setup via `GET /api/species`, `GET /api/me`, `POST /api/companion` + Extension-Downloads unter `/download/` (gebaut von `scripts/pack-extensions.sh` im Image-Build) + Pairing-Button. Die Spezies-Definition ist serverseitig in `server/lib/species.js` gedoppelt (Extension arbeitet offline) — bei Änderungen BEIDE pflegen. PreRelease Alpha: erste Spezies „Schleim" (farbiger Quadrat-Slime mit lächelndem Gesicht) mit allen Grundfunktionen (Onboarding inkl. Live-Vorschau, Care, Minigame, Burn, Reminder) ist fertig. Dieses Dokument ist die Spezifikation für die weiteren Phasen.
 
 ## 1. Vision
 
@@ -70,13 +70,13 @@ State-Machine (Konstanten):
 - Mood aus niedrigstem Stat: hydration→`thirsty`, focus→`screen-tired`, energy→`sleepy`, happiness→`lonely`; alle > 60 → `happy`.
 - XP-Schwellen: `[0, 50, 150, 300, 600, 1000, 1500, 2500, 4000]` → Level = Index+1.
 - Care-Aktionen: `drink` (hydration +30, +10 XP), `break` (focus +30, +10 XP), `pet` (happiness +15, +5 XP).
-- Spezies: Schleim (slime, Alpha-Default), Spross (leaf), Kaffee-Kobold (gremlin), Wolke (cloud), je 4 Farben + Decay-Modifikatoren.
+- Spezies: Schleim (slime, Alpha-Default), Fuchs (fox), Evee (eevee), Katze (cat) — je 4 Farben + Decay-Modifikatoren, alle als 32×32-Pixel-Sprites (render.js).
 - Reminder (Defaults): drink alle 60 Min, break alle 90 Min; Notification, Klick öffnet Popup/Tab.
 - Minigame: 5 Runden "klick bei Grün", Score = Σ max(0, 1200 − ms), XP = round(Score/100).
 - Burn: Moods `stressed/sad/angry/anxious/neutral` per Keyword; Reaktions-Pool je Mood mit `anim` (hug/pat/listen/calm); `createBurnSession` liefert NIEMALS den Text zurück; nur `recordMood(mood)` persistiert (lokal, max 200 Einträge).
 - Background-Message-Hub: `getState | create | care | minigameResult | recordMood`.
 - Sync: `SYNC_WHITELIST = ['name','speciesId','color','level','xp','stats']`; `syncClient.enabled = false` in Phase 1.
-- Tests: 16 Node-Tests — state (create/tick/care/level/clamp, Schleim-Tick), species (Schleim als erste Spezies + Farbauswahl), render (mouthForMood: happy→smile, negativ→frown, sonst flat), burn (classify, kein Text im Ergebnis, Source-Guard: kein chrome.storage/localStorage/fetch/XHR in burn.js), sync (nur whitelisted Keys), minigame. `npm test` → 16/16. Dazu `npm run test:background` → 9/9 (simulierter Service Worker: Message-Hub, Alarme, Pairing-Regression, Firefox-Modus ohne importScripts), `npm run test:server` → 10/10, `npm run test:integration` → 31/31 (inkl. Companion-API + Sync-Lieferung an gepaarte Geräte).
+- Tests: 18 Node-Tests — state (create/tick/care/level/clamp, Schleim-Tick), species (Schleim als erste Spezies + Farbauswahl), render (mouthForMood: happy→smile, negativ→frown, sonst flat), burn (classify, kein Text im Ergebnis, Source-Guard: kein chrome.storage/localStorage/fetch/XHR in burn.js), sync (nur whitelisted Keys), minigame. `npm test` → 18/18. Dazu `npm run test:background` → 9/9 (simulierter Service Worker: Message-Hub, Alarme, Pairing-Regression, Firefox-Modus ohne importScripts), `npm run test:server` → 10/10, `npm run test:integration` → 31/31 (inkl. Companion-API + Sync-Lieferung an gepaarte Geräte).
 
 Firefox-Dev-Load: `cp -r extension /tmp/ob-ff && cp extension/manifest.firefox.json /tmp/ob-ff/manifest.json`, dann `about:debugging` → Load Temporary Add-on. Chrome/Edge: `chrome://extensions` → Entwicklermodus → entpackt laden → `extension/`.
 
