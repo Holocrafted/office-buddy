@@ -264,12 +264,12 @@
 
   const SPRITE_CACHE = {};
   function maskCells(speciesId) {
-    if (SPRITE_CACHE[speciesId]) return SPRITE_CACHE[speciesId].map((c) => ({ x: c.x, y: c.y, type: c.type }));
+    if (SPRITE_CACHE[speciesId]) return SPRITE_CACHE[speciesId].map((c) => ({ x: c.x, y: c.y, type: c.type, leg: c.leg }));
     const def = SPRITE_DEFS[speciesId];
     if (!def) return null;
     const cells = composeCells(def);
     SPRITE_CACHE[speciesId] = cells;
-    return cells.map((c) => ({ x: c.x, y: c.y, type: c.type }));
+    return cells.map((c) => ({ x: c.x, y: c.y, type: c.type, leg: c.leg }));
   }
 
   // Tier-Sprite-Zellen nach Mood/Animation: Mund biegt (smile ∪ / frown ∩ / flat), Blinzeln schließt Augen,
