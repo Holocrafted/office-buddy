@@ -1,0 +1,107 @@
+# Office Buddy — Handover / Konzept-Dokument
+
+Stand: Grundkonzept abgeschlossen. Phase 1 (Extension-Scaffold) und Phase 2 (Server-Grundgerüst) sind gebaut und getestet (npm test 10/10, npm run test:server 8/8, npm run test:integration 23/23). Dieses Dokument ist die Spezifikation für die weiteren Phasen.
+
+## 1. Vision
+
+Pixeliger Office-Companion im Tamagotchi-Stil: Man interagiert mit ihm, er levelt, es gibt Minispiele und man muss sich kümmern (regelmäßiges Trinken, Bildschirmpausen, Termine). Mehrere Spezies zur Auswahl, benennbar. "Sorgen loswerden" als Burn-after-writing. Grafiken/Animationen von Menschen im Pixel-Stil.
+
+## 2. Final getroffene Entscheidungen
+
+1. **Plattform**: Browser-Extension (Manifest V3) ist die primäre Heimat des Companions — Chrome, Edge, Firefox. Side Panel in Chrome/Edge, Popup in Firefox (dort kein Side-Panel-API). Gehostete Web-App nur für Account / Sync / Social (Phase 2+).
+2. **Pairing Web-App ↔ Extension**: automatisch ohne Code-Eingabe. Beim Installieren öffnet die Extension (`onInstalled`) `https://<server>/extension/verbinden?t=<one-time-token>`; die eingeloggte Session (Cookie) verknüpft Token ↔ Account; die Extension pollt den Pairing-Endpunkt und bekommt ein scoped Device-Token (lokal gespeichert). Token einmalig, 5 Min gültig, nur HTTPS. Geräte im Dashboard widerrufbar. Optionaler Fast-Path über `externally_connectable` nur in Chrome/Edge.
+3. **Kalender über lokale Schnittstelle**: (a) manuelle Termine, (b) lokale `.ics`-Datei (File-Picker + File System Access API zum erneuten Einlesen), Parsing mit `ical.js`. Kalenderdaten verlassen niemals das Gerät.
+4. **Burn after writing**: Text wird nur im RAM verarbeitet (deutsche Keyword-Heuristik → Stimmung), Companion reagiert mit Animation + Satz aus lokalem Pool, Burn-Animation, Text sofort gelöscht. Nur ein aggregierter Stimmungs-Tag bleibt lokal. Technisch erzwungen: `burn.js` enthält keinen Storage-/Netzwerkzugriff + Source-Guard-Test. Nie Sync, nie Server.
+5. **Hosting & Sync**: eigener Server des Users. Sync nur whitelisted: Profil (Name, Spezies, Farbgebung), Level, XP, Stats-Snapshots, Arena-/Social-Daten. Nie gesendet: ICS-Kalender, Burn-Texte, Reminder-Einstellungen, Mood-Log. Serverseitige Whitelist-Validierung aller Payloads.
+6. **Arena-Modus**: später; rundenbasierter Kampf (Pokémon/Digimon-artig), Züge asynchron über den Server. Rangliste meldet nur Statistiken. Details offen (s. Vermerke).
+7. **Social**: sich verknüpfen (Freundschaft), den Companion des anderen besuchen (Raum-Einrichtung später), Nachrichten schreiben, zu Minigames/Arena-Kämpfen einladen.
+8. **Grafik**: Pixel-Art von Menschen (Künstler:innen des Users bekannt). Pro Spezies Sprite-Sheet 32×32 px, 4–8 Frames pro Zustand; Zustände: idle, walk, happy, sad, thirsty, sleep, drink, hug, minigame. Lieferung: PNG + JSON-Atlas + Rohdateien (.aseprite). Lizenz: exklusive kommerzielle Nutzungsrechte. Bis dahin Canvas-Dev-Platzhalter.
+9. **Tech-Stack Extension**: Vanilla JS, kein Build-Schritt. Zwei Manifeste: `manifest.json` (Chrome/Edge: `background.service_worker` + `side_panel`) und `manifest.firefox.json` (Firefox: `background.scripts`, Popup). Lib-Module UMD-artig (laufen als Classic Script in der Extension UND in Node für Tests).
+10. **Tech-Stack Server (Phase 2)**: REST-API (Node/Express oder Python/FastAPI — offen), SQLite oder PostgreSQL, statisches Web-Frontend hinter nginx/Caddy mit TLS (nur HTTPS). Auth: Passwort-Hash Argon2id, Session für Web, scoped Bearer-Token für Extension. Sync per REST mit `lastSync`-Deltas, später WebSocket/SSE für Arena-Live.
+11. **Sicherheit / DSGVO**: HTTPS only, Rate-Limiting auf Login/Sync, Token-Ablauf, Geräte widerrufbar, Account-Löschung löscht alle serverseitigen Daten. Datenschutzerklärung + Impressum auf der gehosteten Seite. Datenminimierung ist bewusstes Feature (keine Journals/Kalender serverseitig).
+
+## 3. Architektur (Überblick)
+
+```
+┌────────────────────┐  HTTPS (Login, Profil)   ┌─────────────────────┐
+│  Web-App (gehostet)│◄─────────────────────────►│  eigener Server     │
+└─────────┬──────────┘  Pairing: Onboarding-URL   │  - Auth             │
+          │  + one-time token + Session-Cookie    │  - Companion-DB     │
+          ▼                                       │  - Sync-API         │
+┌────────────────────┐  Sync NUR whitelisted       │  - Arena/Social     │
+│  Extension (MV3)   │─────────────────────────────►└─────────────────────┘
+│  lokal-first       │   name/speciesId/color/level/xp/stats
+└────────────────────┘
+  lokal-only (nie gesendet): ICS-Kalender, Burn-Texte (RAM-only),
+  Reminder-Settings, Mood-Log
+```
+
+## 4. Phase 1 — Spezifikation des Extension-Scaffolds
+
+Dateibaum:
+
+```
+extension/
+  manifest.json            # Chrome/Edge MV3 (service_worker + side_panel)
+  manifest.firefox.json    # Firefox MV3 (background scripts, popup)
+  background.js            # alarms, care-tick, Message-Hub, Persistenz
+  lib/
+    state.js               # State-Machine (s.u.), UMD, node-testbar
+    species.js             # 3 Spezies + Farbvarianten + Modifikatoren
+    storage.js             # chrome.storage.local Wrapper (Keys: companion/settings/moodLog)
+    reminders.js           # chrome.alarms + notifications
+    minigame.js            # Scoring (rein)
+    burn.js                # Burn-after-writing (RAM-only, s.u.)
+    sync.js                # SYNC_WHITELIST + deaktivierter Sync-Client
+  ui/
+    popup.html/.js         # Companion-Ansicht (Side Panel / Popup), Stat-Bars, Care-Buttons
+    onboarding.html/.js    # Name + Spezies + Farbe
+    minigame.html/.js      # Reaktionsspiel im Tab
+    burn.html/.js          # Sorgen loswerden + Burn-Animation
+    render.js              # Canvas-Dev-Art (Platzhalter bis Künstler-Assets)
+    api.js                 # runtime.sendMessage Client
+    styles.css
+tests/run-tests.js         # npm test
+```
+
+State-Machine (Konstanten):
+
+- Tick alle 5 Min (`alarm: care-tick`). Decay pro Tick: hydration −8, focus −6, energy −4, happiness −3 (× Spezies-Modifikator), clamp 0–100.
+- Mood aus niedrigstem Stat: hydration→`thirsty`, focus→`screen-tired`, energy→`sleepy`, happiness→`lonely`; alle > 60 → `happy`.
+- XP-Schwellen: `[0, 50, 150, 300, 600, 1000, 1500, 2500, 4000]` → Level = Index+1.
+- Care-Aktionen: `drink` (hydration +30, +10 XP), `break` (focus +30, +10 XP), `pet` (happiness +15, +5 XP).
+- Spezies: Spross (leaf), Kaffee-Kobold (gremlin), Wolke (cloud), je 4 Farben + Decay-Modifikatoren.
+- Reminder (Defaults): drink alle 60 Min, break alle 90 Min; Notification, Klick öffnet Popup/Tab.
+- Minigame: 5 Runden "klick bei Grün", Score = Σ max(0, 1200 − ms), XP = round(Score/100).
+- Burn: Moods `stressed/sad/angry/anxious/neutral` per Keyword; Reaktions-Pool je Mood mit `anim` (hug/pat/listen/calm); `createBurnSession` liefert NIEMALS den Text zurück; nur `recordMood(mood)` persistiert (lokal, max 200 Einträge).
+- Background-Message-Hub: `getState | create | care | minigameResult | recordMood`.
+- Sync: `SYNC_WHITELIST = ['name','speciesId','color','level','xp','stats']`; `syncClient.enabled = false` in Phase 1.
+- Tests: 10 Node-Tests — state (create/tick/care/level/clamp), burn (classify, kein Text im Ergebnis, Source-Guard: kein chrome.storage/localStorage/fetch/XHR in burn.js), sync (nur whitelisted Keys), minigame. `npm test` → 10/10.
+
+Firefox-Dev-Load: `cp -r extension /tmp/ob-ff && cp extension/manifest.firefox.json /tmp/ob-ff/manifest.json`, dann `about:debugging` → Load Temporary Add-on. Chrome/Edge: `chrome://extensions` → Entwicklermodus → entpackt laden → `extension/`.
+
+## 5. Phasen
+
+1. Extension lokal (Spezies, Care, Reminder, 1 Minigame, Burn) — **Scaffold spezifiziert**
+2. Server + Web-App + Login + Auto-Pairing + Sync der Whitelist
+3. Arena (Kämpfe + Rangliste) + Social (Freunde/Besuchen/Chat/Einladungen)
+4. Künstler-Pixel-Art + Farbvarianten + Sound + lokaler ICS-Import + Polish
+
+## 6. Offene Punkte / Vermerke
+
+| Thema | Stand | Offen |
+|---|---|---|
+| Arena-Kampf | rundenbasiert, asynchron über Server | Moves/Angriffe, Mapping Care-Stats→Kampfwerte, HP-Modell, Sync-Protokoll, Balancing |
+| Rangliste | meldet nur Stats | welche Stats, Zeitraum, Freunde vs. global |
+| Social | Freunde, Besuchen, Chat, Einladungen | Raum-Einrichtung (später), Blockieren/Moderation, Chat serverseitig vs. E2E |
+| Kalender | manuell + lokaler ICS | Re-Read-Intervall, mehrere ICS-Quellen, Mapping Termin→Reminder |
+| Farbgebung | Varianten pro Spezies | vorgerenderte Paletten vs. Runtime-Recolor (mit Künstler:innen klären) |
+| Server-Stack | REST + SQLite/Postgres, TLS via Reverse Proxy | Node/Express vs. FastAPI; WS/SSE für Arena |
+| Sync-Konflikte | nicht definiert | last-write-wins vs. per-Feld-Merge, Offline-Queue, Sync-Rhythmus |
+| Multi-Device | 1 Companion pro Account | Sync alle 5 Min vs. beim Schließen |
+| Mobile | nicht geplant | PWA später? |
+| Store-Listings | nötig für alle 3 Browser | Chrome Web Store / Edge Add-ons / AMO; Firefox-Packaging mit manifest.firefox.json |
+| DSGVO | DS + Impressum + Account-Löschung | Texte ausformulieren, AVV falls externe Dienste |
+| Reminder-Settings | Defaults 60/90 Min | UI zum Anpassen, "Nicht stören"/Pausieren |
+| Sound | nicht geplant | später |
+| Monetarisierung | nicht besprochen | offen |

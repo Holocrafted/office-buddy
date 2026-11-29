@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="de">
+<head><meta charset="utf-8"><title>Office Buddy</title></head>
+<body style="font-family:system-ui;background:#1c1f2a;color:#e8eaf2;padding:2rem;max-width:420px">
+  <h1>Office Buddy</h1>
+  <p><a style="color:#7fc96b" href="/auth/oidc/login">Login mit Authentik (SSO)</a></p>
+  <hr style="border-color:#262a3a">
+  <h2 style="font-size:14px">Lokaler Account</h2>
+  <input id="u" placeholder="Benutzername" style="width:100%;padding:8px;margin:4px 0">
+  <input id="p" type="password" placeholder="Passwort (min. 8 Zeichen)" style="width:100%;padding:8px;margin:4px 0">
+  <button onclick="localAuth('register')" style="padding:8px 12px">Registrieren</button>
+  <button onclick="localAuth('login')" style="padding:8px 12px">Login</button>
+  <p id="msg" style="color:#e0aa66"></p>
+  <script>
+    async function localAuth(kind) {
+      const r = await fetch('/api/auth/' + kind, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: document.getElementById('u').value, password: document.getElementById('p').value })
+      });
+      const j = await r.json();
+      document.getElementById('msg').textContent = j.ok ? '✓ Erfolgreich' : (j.error || 'Fehler');
+    }
+  </script>
+</body>
+</html>

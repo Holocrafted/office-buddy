@@ -1,0 +1,93 @@
+services:
+  traefik:
+    image: traefik:v3.1
+    restart: unless-stopped
+    command:
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.websecure.address=:443"
+      - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
+      - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
+      - "--certificatesresolvers.le.acme.tlschallenge=true"
+      - "--certificatesresolvers.le.acme.email=admin@${DOMAIN:?DOMAIN fehlt in .env}"
+      - "--certificatesresolvers.le.acme.storage=/letsencrypt/acme.json"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - traefik_le:/letsencrypt
+
+  app:
+    build: ./server
+    image: ${APP_IMAGE:-office-buddy-app:local}
+    restart: unless-stopped
+    env_file:
+      - .env
+    depends_on:
+      - db
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.app.rule=Host(`${DOMAIN}`)"
+      - "traefik.http.routers.app.entrypoints=websecure"
+      - "traefik.http.routers.app.tls.certresolver=le"
+      - "traefik.http.services.app.loadbalancer.server.port=3000"
+
+  # Primäre Datenspeicherlösung (Phase 2+): Postgres.
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - app_db:/var/lib/postgresql/data
+
+  authentik-server:
+    image: ghcr.io/goauthentik/server:2025.8
+    restart: unless-stopped
+    command: server
+    env_file:
+      - .env
+    volumes:
+      - authentik_media:/media
+    depends_on:
+      - authentik-db
+      - authentik-redis
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.authentik.rule=Host(`id.${DOMAIN}`)"
+      - "traefik.http.routers.authentik.entrypoints=websecure"
+      - "traefik.http.routers.authentik.tls.certresolver=le"
+      - "traefik.http.services.authentik.loadbalancer.server.port=9000"
+
+  authentik-worker:
+    image: ghcr.io/goauthentik/server:2025.8
+    restart: unless-stopped
+    command: worker
+    env_file:
+      - .env
+    depends_on:
+      - authentik-db
+      - authentik-redis
+
+  authentik-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    env_file:
+      - .env
+    volumes:
+      - authentik_db:/var/lib/postgresql/data
+
+  authentik-redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - authentik_redis:/data
+
+volumes:
+  traefik_le:
+  app_db:
+  authentik_media:
+  authentik_db:
+  authentik_redis:

@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <h1 id="buddy-name">Office Buddy</h1>
+  <canvas id="buddy" width="128" height="128"></canvas>
+  <div id="level"></div>
+  <div id="mood"></div>
+
+  <h2>Stats</h2>
+  <div id="stats"></div>
+
+  <h2>Care</h2>
+  <div class="buttons">
+    <button data-care="drink">💧 Trinken</button>
+    <button data-care="break">🪑 Pause</button>
+    <button data-care="pet">❤️ Streicheln</button>
+  </div>
+  <div class="buttons">
+    <button class="secondary" id="open-minigame">🎮 Minigame</button>
+    <button class="secondary" id="open-burn">🔥 Sorgen loswerden</button>
+  </div>
+
+  <script src="../lib/state.js"></script>
+  <script src="api.js"></script>
+  <script src="render.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,158 @@
+/*
+ * tests/run-tests.js — 10 Node-Tests für Phase 1 (npm test → 10/10).
+ * Bereiche: state (create/tick/care/level/clamp), burn (classify, kein Text im
+ * Ergebnis, Source-Guard), sync (nur whitelisted Keys), minigame.
+ */
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+
+const State = require('../extension/lib/state.js');
+const Species = require('../extension/lib/species.js');
+const Minigame = require('../extension/lib/minigame.js');
+const Burn = require('../extension/lib/burn.js');
+const Sync = require('../extension/lib/sync.js');
+
+const tests = [];
+function test(name, fn) { tests.push({ name, fn }); }
+
+function assert(cond, msg) {
+  if (!cond) throw new Error('Assertion failed: ' + msg);
+}
+function assertEq(actual, expected, msg) {
+  if (actual !== expected) {
+    throw new Error('Assertion failed: ' + msg + ' (expected ' + JSON.stringify(expected) + ', got ' + JSON.stringify(actual) + ')');
+  }
+}
+
+/* ---------- state ---------- */
+
+test('state: create — Defaults (Stats 100, XP 0, Level 1, Mood happy)', () => {
+  const c = State.createCompanion('Momo', 'wolke', '#bcd6f7', 1000);
+  assertEq(c.name, 'Momo', 'name');
+  assertEq(c.xp, 0, 'xp');
+  assertEq(c.level, 1, 'level');
+  assertEq(c.mood, 'happy', 'mood');
+  for (const s of State.STATS) assertEq(c.stats[s], 100, 'stat ' + s);
+});
+
+test('state: tick — Decay pro Tick (× Modifikator 1.0, clamp)', () => {
+  const c = State.createCompanion('Momo', 'wolke', '#bcd6f7', 1000);
+  State.tick(c, Species.getSpecies('wolke'), 2000);
+  assertEq(c.stats.hydration, 92, 'hydration 100-8');
+  assertEq(c.stats.focus, 94, 'focus 100-6');
+  assertEq(c.stats.energy, 96, 'energy 100-4');
+  assertEq(c.stats.happiness, 97, 'happiness 100-3');
+  assertEq(c.mood, 'happy', 'alle > 60 → happy');
+});
+
+test('state: care — drink/break/pet ändern Stat + XP', () => {
+  const c = State.createCompanion('Momo', 'wolke', '#bcd6f7', 1000);
+  c.stats.hydration = 50;
+  State.care(c, 'drink', 2000);
+  assertEq(c.stats.hydration, 80, 'drink +30');
+  assertEq(c.xp, 10, 'drink +10 XP');
+  State.care(c, 'pet', 3000);
+  assertEq(c.stats.happiness, 100, 'pet +15 (clamp auf 100)');
+  assertEq(c.xp, 15, 'pet +5 XP');
+  State.care(c, 'break', 4000);
+  assertEq(c.stats.focus, 100, 'break +30 (clamp)');
+  assertEq(c.xp, 25, 'break +10 XP');
+});
+
+test('state: level — XP-Schwellen [0,50,150,300,600,1000,1500,2500,4000]', () => {
+  assertEq(State.levelForXp(0), 1, 'xp 0 → level 1');
+  assertEq(State.levelForXp(49), 1, 'xp 49 → level 1');
+  assertEq(State.levelForXp(50), 2, 'xp 50 → level 2');
+  assertEq(State.levelForXp(150), 3, 'xp 150 → level 3');
+  assertEq(State.levelForXp(4000), 9, 'xp 4000 → level 9');
+  assertEq(State.levelForXp(99999), 9, 'xp ∞ → level 9 (max)');
+});
+
+test('state: clamp — Stats bleiben in 0–100', () => {
+  const c = State.createCompanion('Momo', 'spross', '#7fc96b', 1000);
+  c.stats.hydration = 95;
+  State.care(c, 'drink', 2000);
+  assertEq(c.stats.hydration, 100, 'clamp oben');
+  c.stats.hydration = 2;
+  State.tick(c, { decayModifier: 5 }, 3000);
+  assert(c.stats.hydration >= 0, 'clamp unten (>= 0), war ' + c.stats.hydration);
+  assertEq(c.stats.hydration, 0, 'clamp unten exakt 0');
+});
+
+/* ---------- burn ---------- */
+
+test('burn: classify — deutsche Keyword-Heuristik liefert Mood', () => {
+  assertEq(Burn.classifyMood('Ich bin total gestresst wegen der Deadline morgen'), 'stressed', 'stressed');
+  assertEq(Burn.classifyMood('Heute fühle ich mich traurig und einsam'), 'sad', 'sad');
+  assertEq(Burn.classifyMood('Das ist doch alles Mist und ich bin so genervt'), 'angry', 'angry');
+  assertEq(Burn.classifyMood('Ich habe solche Sorgen und Angst vor der Prüfung'), 'anxious', 'anxious');
+  assertEq(Burn.classifyMood('Hallo Welt'), 'neutral', 'neutral default');
+});
+
+test('burn: Ergebnis enthält NIEMALS den Eingabetext', () => {
+  const secret = 'geheimer text 987654321';
+  const session = Burn.createBurnSession(secret + ' gestresst');
+  const serialized = JSON.stringify(session);
+  assert(serialized.indexOf(secret) === -1, 'Text darf nicht im Ergebnis vorkommen');
+  assert(serialized.indexOf('987654321') === -1, 'Text-Teile dürfen nicht im Ergebnis vorkommen');
+  assert(Burn.MOODS.indexOf(session.mood) !== -1, 'mood valide');
+  assert(session.reaction && typeof session.reaction.anim === 'string', 'reaction.anim vorhanden');
+  assert(typeof session.reaction.line === 'string', 'reaction.line vorhanden');
+});
+
+test('burn: Source-Guard — burn.js enthält keinen Storage-/Netzwerkzugriff', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'extension', 'lib', 'burn.js'), 'utf8');
+  const forbidden = ['chrome.storage', 'localStorage', 'sessionStorage', 'fetch(', 'XMLHttpRequest', 'navigator.sendBeacon', 'WebSocket', 'indexedDB'];
+  for (const f of forbidden) {
+    assert(src.indexOf(f) === -1, 'burn.js darf "' + f + '" nicht enthalten');
+  }
+});
+
+/* ---------- sync ---------- */
+
+test('sync: nur whitelistete Keys verlassen das Gerät, Client deaktiviert', () => {
+  const payload = {
+    name: 'Momo', speciesId: 'wolke', color: '#bcd6f7', level: 3, xp: 150,
+    stats: { hydration: 80, focus: 90, energy: 70, happiness: 60 },
+    moodLog: [{ mood: 'sad' }], burnText: 'VERBOTEN', ics: 'VERBOTEN', reminders: 'VERBOTEN',
+  };
+  const filtered = Sync.filterSyncPayload(payload);
+  assertEq(Object.keys(filtered).sort().join(','), Sync.SYNC_WHITELIST.slice().sort().join(','), 'nur whitelistete Keys');
+  assertEq(filtered.name, 'Momo', 'name durchgereicht');
+  assert(filtered.moodLog === undefined && filtered.burnText === undefined && filtered.ics === undefined, 'moodLog/burn/ics/reminders geblockt');
+  assertEq(Sync.syncClient.enabled, false, 'syncClient.enabled === false in Phase 1');
+});
+
+/* ---------- minigame ---------- */
+
+test('minigame: Scoring — Σ max(0, 1200 − ms), XP = round(Score/100)', () => {
+  assertEq(Minigame.scoreRound(200), 1000, '200 ms → 1000 Punkte');
+  assertEq(Minigame.scoreRound(1200), 0, '1200 ms → 0 Punkte');
+  assertEq(Minigame.scoreRound(2000), 0, '2000 ms → clamp 0');
+  const res = Minigame.finalize([1000, 1000, 1000, 1000, 1000]);
+  assertEq(res.rounds, 5, '5 Runden');
+  assertEq(res.score, 5000, 'Score 5000');
+  assertEq(res.xp, 50, 'XP = round(5000/100) = 50');
+});
+
+/* ---------- Runner ---------- */
+
+(async () => {
+  let passed = 0;
+  const failures = [];
+  for (const t of tests) {
+    try {
+      await t.fn();
+      passed++;
+      console.log('  ✓ ' + t.name);
+    } catch (e) {
+      failures.push({ name: t.name, error: e.message });
+      console.log('  ✗ ' + t.name + ' — ' + e.message);
+    }
+  }
+  console.log('');
+  console.log(passed + '/' + tests.length + ' Tests bestanden');
+  if (failures.length > 0) process.exit(1);
+})();

@@ -1,0 +1,48 @@
+/* onboarding.js — Name + Spezies + Farbe. */
+(function () {
+  'use strict';
+
+  /* global OfficeBuddySpecies, OfficeBuddyApi, chrome */
+
+  let selectedColor = null;
+
+  function fillSpecies() {
+    const sel = document.getElementById('species');
+    for (const sp of OfficeBuddySpecies.listSpecies()) {
+      const opt = document.createElement('option');
+      opt.value = sp.id;
+      opt.textContent = sp.name + ' (' + sp.type + ')';
+      sel.appendChild(opt);
+    }
+    sel.addEventListener('change', fillSwatches);
+    fillSwatches();
+  }
+
+  function fillSwatches() {
+    const sp = OfficeBuddySpecies.getSpecies(document.getElementById('species').value);
+    const box = document.getElementById('swatches');
+    box.innerHTML = '';
+    selectedColor = sp.colors[0];
+    for (const color of sp.colors) {
+      const el = document.createElement('div');
+      el.className = 'swatch' + (color === selectedColor ? ' selected' : '');
+      el.style.background = color;
+      el.addEventListener('click', () => {
+        selectedColor = color;
+        box.querySelectorAll('.swatch').forEach((s) => s.classList.remove('selected'));
+        el.classList.add('selected');
+      });
+      box.appendChild(el);
+    }
+  }
+
+  document.getElementById('create').addEventListener('click', async () => {
+    const name = document.getElementById('name').value.trim() || 'Buddy';
+    const speciesId = document.getElementById('species').value;
+    await OfficeBuddyApi.create(name, speciesId, selectedColor);
+    chrome.tabs.create({ url: chrome.runtime.getURL('ui/popup.html') });
+    window.close();
+  });
+
+  fillSpecies();
+})();
