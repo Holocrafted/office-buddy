@@ -52,9 +52,8 @@ DOMAIN=office-buddy.example.com
 # erster Test ohne Authentik: local
 AUTH_MODE=local
 
-# --- Postgres (db-Service) — Passwort hier UND in DATABASE_URL identisch literal eintragen
-#     (env_file wird von compose NICHT interpoliert, keine ${...} in DATABASE_URL!);
-#     nur [a-zA-Z0-9] im Passwort oder in DATABASE_URL URL-kodieren; Werte mit $ quoten ---
+# --- Postgres (db-Service) — Werte mit $ quoten (z. B. '...'); die App nutzt die PG*-Env-Vars
+#     aus der docker-compose.yml (haben Vorrang vor DATABASE_URL) ---
 APP_POSTGRES_PASSWORD=change-me
 POSTGRES_USER=office
 POSTGRES_DB=office_buddy
@@ -67,8 +66,9 @@ APP_BASE_URL=https://${DOMAIN}
 SESSION_SECRET=change-me-long-random
 DEVICE_TOKEN_SECRET=change-me-long-random
 DEVICE_TOKEN_TTL_DAYS=30
-# DB zum db-Service des Compose: laeuft ueber PG*-Env-Vars (docker-compose.yml) — hier nichts setzen.
-# DATABASE_URL nur fuer EXTERNE Postgres (literal, ohne ${...}, Sonderzeichen URL-kodieren):
+# DB zum db-Service des Standard-Compose: PG*-Env-Vars aus docker-compose.yml (Vorrang vor DATABASE_URL).
+# DATABASE_URL nur fuer EXTERNE Postgres ohne db-Service bzw. das erweiterte Compose unten
+# (literal, ohne ${...}, Sonderzeichen URL-kodieren):
 #DATABASE_URL=postgres://office:geheim@host.docker.internal:5432/office_buddy
 
 # --- Nur für erweitertes Compose: OIDC via Authentik (id.${DOMAIN}) ---

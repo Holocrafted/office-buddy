@@ -256,7 +256,13 @@ app.use((err, req, res, next) => {
 /* ---------- Start ---------- */
 async function start(options) {
   const opts = options || {};
-  db = await openDb(opts.databaseUrl || process.env.DATABASE_URL || undefined);
+  // Prioritaet: explizites opts.databaseUrl (Tests) > PG*-Env (compose setzt PGHOST=db
+  // fuer den internen db-Service) > DATABASE_URL (nur externe DB ohne db-Service).
+  // So kann ein in der .env stehendes DATABASE_URL (env_file wird nicht interpoliert)
+  // den Start nicht crashen, solange PGHOST gesetzt ist.
+  const dbUrl = opts.databaseUrl !== undefined ? opts.databaseUrl
+    : (process.env.PGHOST ? undefined : process.env.DATABASE_URL);
+  db = await openDb(dbUrl || undefined);
   const port = opts.port !== undefined ? Number(opts.port) : PORT;
   const server = app.listen(port, () => console.log('office-buddy server on :' + port + ' (auth: ' + AUTH_MODE + ')'));
   return { server, db };
