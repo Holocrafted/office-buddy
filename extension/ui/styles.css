@@ -1,0 +1,77 @@
+:root {
+  --bg: #1c1f2a;
+  --panel: #262a3a;
+  --text: #e8eaf2;
+  --muted: #9aa3b8;
+  --accent: #7fc96b;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  padding: 12px;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-width: 260px;
+}
+
+h1 { font-size: 16px; margin: 0 0 8px; }
+h2 { font-size: 13px; margin: 12px 0 6px; color: var(--muted); }
+
+canvas#buddy {
+  display: block;
+  margin: 0 auto;
+  image-rendering: pixelated;
+  background: var(--panel);
+  border-radius: 8px;
+}
+
+.stat { margin: 6px 0; }
+.stat label { font-size: 11px; color: var(--muted); display: flex; justify-content: space-between; }
+.bar { height: 8px; background: var(--panel); border-radius: 4px; overflow: hidden; }
+.bar > div { height: 100%; background: var(--accent); transition: width 0.3s; }
+
+.buttons { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+button {
+  flex: 1;
+  min-width: 60px;
+  padding: 8px 6px;
+  border: none;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #10131c;
+  font-weight: 600;
+  cursor: pointer;
+}
+button.secondary { background: var(--panel); color: var(--text); }
+button:hover { filter: brightness(1.1); }
+
+#mood { text-align: center; font-size: 12px; color: var(--muted); margin-top: 8px; }
+#level { text-align: center; font-size: 12px; margin-top: 4px; }
+
+textarea {
+  width: 100%;
+  min-height: 120px;
+  background: var(--panel);
+  color: var(--text);
+  border: none;
+  border-radius: 6px;
+  padding: 8px;
+  resize: vertical;
+}
+
+#burn-stage { text-align: center; min-height: 80px; font-size: 14px; margin: 10px 0; }
+select, input[type="text"] {
+  width: 100%;
+  padding: 8px;
+  margin: 4px 0;
+  background: var(--panel);
+  color: var(--text);
+  border: none;
+  border-radius: 6px;
+}
+.swatches { display: flex; gap: 6px; margin: 6px 0; }
+.swatch { width: 28px; height: 28px; border-radius: 6px; cursor: pointer; border: 2px solid transparent; }
+.swatch.selected { border-color: var(--text); }
