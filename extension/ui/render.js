@@ -1,8 +1,9 @@
 /*
  * render.js — 8-Bit-Pixel-Rendering des Companions (UMD: Classic Script in der Extension UND Node für Tests).
- * Spezies "schleim" (Alpha): Pixel-Sprite auf 32×32-Gitter — gerundetes Quadrat, Outline, Glanz,
- * Augen (mit Glint + Blinzeln) und Mund als Pixel-Bogen nach Mood (happy ∪ / negativ ∩ / sonst —).
- * Andere Spezies: Pixel-Blob-Platzhalter (bis Künstler-Pixel-Assets geliefert werden).
+ * Alle Sprites auf 32×32-Gitter mit Palette: fill / outline / shade (Boden) / secondary (Schnauze/Bauch)
+ * / blush (Wangen) / highlight / eye+glint / mouth.
+ * Spezies "schleim": programmatisch generiert (gerundetes Quadrat + Gesicht).
+ * fuchs / katze / eevee: Pixel-Masken (SPRITE_MASKS). Mund biegt sich nach Mood, Blinzeln alle ~12s.
  */
 (function (root, factory) {
   const api = factory();
@@ -29,13 +30,16 @@
     return 'rgb(' + m(c.r, target.r) + ',' + m(c.g, target.g) + ',' + m(c.b, target.b) + ')';
   }
 
-  // Palette fürs Sprite: fill = Spezies-Farbe, outline dunkler, secondary heller (Schnauze/Bauch), ink = INK
+  // Palette fürs Sprite: fill = Spezies-Farbe, outline dunkler, shade (Boden) zwischendrin,
+  // secondary heller (Schnauze/Bauch), blush rosa (Wangen), ink = INK
   function pixelPalette(color) {
     const base = color || '#5fd35f';
     return {
       fill: base,
       outline: mix(base, { r: 0, g: 0, b: 0 }, 0.45),
+      shade: mix(base, { r: 0, g: 0, b: 0 }, 0.18),
       secondary: mix(base, { r: 255, g: 255, b: 255 }, 0.72),
+      blush: mix(base, { r: 255, g: 130, b: 150 }, 0.5),
       highlight: mix(base, { r: 255, g: 255, b: 255 }, 0.45),
       ink: INK,
       glint: '#ffffff',
@@ -66,13 +70,16 @@
     return px;
   }
 
-  // Augen: 4×4-Blöcke; Glint oben links je Auge
+  /* ---------- Schleim (programmatisch) ---------- */
+
+  // Augen: 4×4-Blöcke; Glint oben links je Auge; Wangen (blush)
   const EYE_BOXES = [[9, 14], [19, 14]]; // linke obere Ecke je Auge (4×4)
   const EYE_PIXELS = [];
   for (const [bx, by] of EYE_BOXES) {
     for (let y = by; y < by + 4; y++) for (let x = bx; x < bx + 4; x++) EYE_PIXELS.push([x, y]);
   }
   const GLINT_PIXELS = [[9, 14], [10, 14], [9, 15], [19, 14], [20, 14], [19, 15]];
+  const BLUSH_PIXELS = [[7, 20], [8, 20], [23, 20], [24, 20]];
 
   // Glanz: kleine Ellipse oben links im Körper
   function highlightPixels() {
@@ -88,7 +95,7 @@
   }
   const HIGHLIGHT_PIXELS = highlightPixels();
 
-  // Körper: gerundetes Quadrat via Ellipse auf dem 32×32-Gitter; Kante = outline.
+  // Körper: gerundetes Quadrat via Ellipse auf dem 32×32-Gitter; Kante = outline, unterer Teil = shade.
   function buildBodyCells() {
     const cells = [];
     const cx = 15.5, cy = 17.5, rx = 13.4, ry = 12.4;
@@ -100,7 +107,8 @@
       for (let x = 0; x < GRID; x++) {
         if (!inside(x, y)) continue;
         const edge = !inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1);
-        cells.push({ x, y, type: edge ? 'outline' : 'fill' });
+        const dy = (y - cy) / ry;
+        cells.push({ x, y, type: edge ? 'outline' : (dy > 0.55 ? 'shade' : 'fill') });
       }
     }
     return cells;
@@ -108,7 +116,7 @@
   const BODY_CELLS = buildBodyCells();
 
   // Komplette Sprite-Zellenliste für einen Mood (blink=true → Augen zu).
-  // Typen: fill | outline | highlight | eye | glint | mouth
+  // Typen: fill | outline | shade | highlight | blush | eye | glint | mouth
   function slimeCells(mood, blink) {
     const map = {};
     for (const c of BODY_CELLS) map[c.x + ',' + c.y] = { x: c.x, y: c.y, type: c.type };
@@ -119,6 +127,7 @@
       }
     };
     set(HIGHLIGHT_PIXELS, 'highlight');
+    set(BLUSH_PIXELS, 'blush');
     if (blink) set(EYE_PIXELS, 'outline', true);
     else {
       set(EYE_PIXELS, 'eye');
@@ -129,42 +138,43 @@
   }
 
   /* ---------- Tier-Sprites (Fuchs, Evee, Katze): 32×32-Masken ----------
-   * Legende: ' '=leer  '#'=outline  '.'=fill  's'=secondary  'H'=highlight
-   *          'E'=eye  'G'=glint  'M'=mouth
+   * Legende: ' '=leer  '#'=outline  '.'=fill  'd'=shade  's'=secondary  'b'=blush
+   *          'H'=highlight  'E'=eye  'G'=glint  'M'=mouth
    */
   const SPRITE_MASKS = {
     fuchs: [
       '                                ',
       '                                ',
-      '    ###                  ###    ',
-      '   #sss#                #sss#   ',
-      '   #sss#                #sss#   ',
-      '   #ss##                ##ss#   ',
+      '    ###                    ###  ',
+      '   #sss#                  #sss# ',
+      '   #sss#                  #sss# ',
+      '   #sss#                  #sss# ',
+      '   #ss##                  ##ss# ',
       '    ####                  ####  ',
       '   ##......................##   ',
-      '  ##........................##  ',
       '  #..........................#  ',
       ' #............................# ',
-      ' #.........EE.......EE........# ',
+      ' #............................# ',
+      ' #........EEE......EEE........# ',
       ' #........GEE......GEE........# ',
-      ' #.........EE.......EE........# ',
+      ' #........EEE......EEE........# ',
       ' #............................# ',
+      ' #....bb..........bb.........# ',
       ' #.........ssssssss..........#  ',
-      ' #........ssssssssss.........#  ',
       ' #.......ssssssssssss........#  ',
-      ' #..ss..sssssMMsssss..ss......#  ',
-      ' #..ss..sssssMMsssss..ss......#  ',
-      ' #.......ssssssssssss.........#  ',
-      ' #.........ssssssss..........#  ',
+      ' #..ss..sssssMMsssss...ss.....# ',
+      ' #..ss..sssssMMsssss...ss.....# ',
+      ' #......ssssssssssss.........#  ',
+      ' #........ssssssss...........#  ',
       '  #..........................#  ',
       '  ##........................##  ',
-      '   ##........................## ',
-      '    ##......########......##    ',
-      '     #......#ssssss#......#      ',
-      '     #.....#ssssssss#.....#      ',
-      '     #.....#........#.....#      ',
-      '     #......#......#......#      ',
-      '      ##....#......#....##       ',
+      '   ##......########......##   ',
+      '    #......#ssssss#......#    ',
+      '    #.....#ssssssss#.....#    ',
+      '    #.....#........#.....#    ',
+      '    #.....#..dddd..#.....#    ',
+      '    #......#dddd#......#      ',
+      '     ##....#dddd#....##       ',
     ],
     katze: [
       '                                ',
@@ -175,64 +185,66 @@
       '  #ss##                  ##ss#  ',
       '   ####                  ####   ',
       '   ##....................##    ',
-      '  ##........................##  ',
       '  #..........................#  ',
       ' #............................# ',
-      ' #.........EE.......EE........# ',
+      ' #............................# ',
+      ' #........EEE......EEE........# ',
       ' #........GEE......GEE........# ',
-      ' #.........EE.......EE........# ',
-      '##..............................##',
-      '##..............................##',
-      ' #...........sssss............# ',
-      ' #...........sMMs.............# ',
-      ' #............MM..............# ',
-      ' #.............M..............# ',
+      ' #........EEE......EEE........# ',
+      '## #........................# ##',
+      '## #........................# ##',
+      ' #..........sssss............# ',
+      ' #....bb....sMMs....bb.......# ',
+      ' #...........MM..............# ',
+      ' #............M...............# ',
       ' #............................# ',
       '  #..........................#  ',
       '  ##........................##  ',
-      '   ##........................## ',
-      '    ##......########......##    ',
-      '     #.....#........#.....#      ',
-      '     #.....#........#.....#      ',
-      '     #.....#........#.....#      ',
-      '     #......#......#......#      ',
-      '      ##....#......#....##       ',
+      '   ##......########......##   ',
+      '    #.....#........#.....#    ',
+      '    #.....#........#.....#    ',
+      '    #.....#........#.....#    ',
+      '    #.....#..dddd..#.....#    ',
+      '     ##....#dddd#....##       ',
+      '                                ',
+      '                                ',
     ],
     eevee: [
       '                                ',
       '                                ',
-      '        ##              ##      ',
-      '       #ss#            #ss#     ',
-      '       #ss#            #ss#     ',
-      '       #ss##          ##ss#     ',
-      '      ##ssss##########ssss##    ',
-      '    ##ssssssssssssssssssssss##  ',
-      '   #sssssssssssssssssssssssss#  ',
-      '  #sssssss............sssssss#  ',
-      ' #sssssss..HH..........ssssss# ',
-      ' #sssss.................sssss# ',
-      ' #ssss....EE.......EE....ssss#  ',
-      ' #sss...GEEE.....GEEE....sss#   ',
-      ' #sss....EEE.......EEE...sss#   ',
-      ' #sss......EE.....EE.....sss#   ',
-      ' #ssss........MM.........sss#   ',
-      ' #ssss........MM.........sss#   ',
-      ' #ssss...................sss#  ',
-      '  #sssssssssssssssssssssssss#   ',
+      '       ##                ##     ',
+      '      #ss#              #ss#    ',
+      '      #ss#              #ss#    ',
+      '      #ss##            ##ss#    ',
+      '     ##ssss##########ssss##    ',
       '   ##ssssssssssssssssssssss##   ',
-      '     ##ssssssssssssssssssss##   ',
-      '       ##ssssssssssssssss##     ',
-      '         ##ssssssssssss##       ',
-      '           ##ssssssss##         ',
-      '             ##ssss##           ',
-      '               ####             ',
-      '                                ',
+      '  #sssssssssssssssssssssssss#  ',
+      ' #sssssssss##########ssssssss# ',
+      ' #sssssss#............#sssssss# ',
+      ' #sssss#..HH..........#sssss#  ',
+      ' #ssss#..................#ssss# ',
+      ' #sss....EEE......EEE....sss#   ',
+      ' #sss...GEEE....GEEE.....sss#   ',
+      ' #sss....EEE.......EEE...sss#   ',
+      ' #sss.....EE......EE.....sss#   ',
+      ' #ssss........MM.........ssss#  ',
+      ' #ssss........MM.........ssss#  ',
+      ' #ssss#..................#sss# ',
+      ' #ssssss#............#ssssss#   ',
+      ' #ssssssss##########ssssssss#  ',
+      '  #sssssssssssssssssssssssss#  ',
+      '   ##ssssssssssssssssssssss##   ',
+      '     ##ssssssssssssssssssss##     ',
+      '       ##ssssssssssssssss##       ',
+      '         ##ssssddddss##         ',
+      '           ##ssddss##           ',
+      '             ####               ',
       '                                ',
       '                                ',
     ],
   };
 
-  const MASK_LEGEND = { '#': 'outline', '.': 'fill', 's': 'secondary', 'H': 'highlight', 'E': 'eye', 'G': 'glint', 'M': 'mouth', ' ': null };
+  const MASK_LEGEND = { '#': 'outline', '.': 'fill', 'd': 'shade', 's': 'secondary', 'b': 'blush', 'H': 'highlight', 'E': 'eye', 'G': 'glint', 'M': 'mouth', ' ': null };
 
   // Maske -> Zellenliste (Reihen werden auf GRID normalisiert)
   function maskCells(speciesId) {
@@ -272,21 +284,32 @@
 
   /* ---------- Zeichnen ---------- */
 
-  function drawSlimeSprite(ctx, S, color, mood, frame) {
+  function drawCells(ctx, S, cells, color, bob) {
     const scale = Math.max(1, Math.floor(S / GRID));
     const ox = Math.floor((S - GRID * scale) / 2);
     const oy = Math.floor((S - GRID * scale) / 2);
-    const f = typeof frame === 'number' ? frame : 0;
-    const bob = mood === 'happy' ? Math.round(Math.sin(f / 4) * 2) : 0; // ganze Pixel
-    const blink = f % 48 >= 45;
     const pal = pixelPalette(color);
-    for (const c of slimeCells(mood, blink)) {
+    for (const c of cells) {
       ctx.fillStyle = pal[c.type] || pal.fill;
       ctx.fillRect(ox + c.x * scale, oy + (c.y + bob) * scale, scale, scale);
     }
   }
 
-  // Pixel-Blob-Platzhalter für die anderen Spezies (8×8-Maske)
+  function drawSlimeSprite(ctx, S, color, mood, frame) {
+    const f = typeof frame === 'number' ? frame : 0;
+    const bob = mood === 'happy' ? Math.round(Math.sin(f / 4) * 2) : 0; // ganze Pixel
+    const blink = f % 48 >= 45;
+    drawCells(ctx, S, slimeCells(mood, blink), color, bob);
+  }
+
+  function drawMaskSprite(ctx, S, speciesId, color, mood, frame) {
+    const f = typeof frame === 'number' ? frame : 0;
+    const bob = mood === 'happy' ? Math.round(Math.sin(f / 4) * 2) : 0;
+    const blink = f % 48 >= 45;
+    drawCells(ctx, S, spriteCells(speciesId, mood, blink), color, bob);
+  }
+
+  // Pixel-Blob-Platzhalter für unbekannte Spezies (8×8-Maske)
   const MASK = [
     '..XXXX..',
     '.XXXXXX.',
@@ -308,20 +331,6 @@
           ctx.fillRect(x * cell, y * cell + bob, cell, cell);
         }
       }
-    }
-  }
-
-  function drawMaskSprite(ctx, S, speciesId, color, mood, frame) {
-    const scale = Math.max(1, Math.floor(S / GRID));
-    const ox = Math.floor((S - GRID * scale) / 2);
-    const oy = Math.floor((S - GRID * scale) / 2);
-    const f = typeof frame === 'number' ? frame : 0;
-    const bob = mood === 'happy' ? Math.round(Math.sin(f / 4) * 2) : 0;
-    const blink = f % 48 >= 45;
-    const pal = pixelPalette(color);
-    for (const c of spriteCells(speciesId, mood, blink)) {
-      ctx.fillStyle = pal[c.type] || pal.fill;
-      ctx.fillRect(ox + c.x * scale, oy + (c.y + bob) * scale, scale, scale);
     }
   }
 
