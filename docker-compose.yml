@@ -1,9 +1,11 @@
 # office-buddy — einzige Compose-Datei: App (GHCR-Image) + Postgres (db).
 # App-Image: Default ghcr.io/holocrafted/office-buddy/server:latest, ueber APP_IMAGE in .env overridable.
 #
+# Netzwerke: app + db teilen das interne Netz `internal` (DNS-Name `db`).
 # Traefik-Integration (Server mit bereits laufendem Traefik, externes Netzwerk `web`):
-#   unten bei app.labels, app.networks und networks.web die Kommentarzeichen (#) entfernen.
-#   DOMAIN in .env setzen; TRAEFIK_CERTRESOLVER nur setzen, wenn der Resolver nicht `le` heisst.
+#   unten bei app.labels, die Zeile `# - web` bei app.networks und networks.web
+#   einkommentieren (# entfernen). DOMAIN in .env setzen; TRAEFIK_CERTRESOLVER nur
+#   setzen, wenn der Resolver nicht `le` heisst.
 services:
   app:
     image: ${APP_IMAGE:-ghcr.io/holocrafted/office-buddy/server:latest}
@@ -21,6 +23,9 @@ services:
       PGDATABASE: ${POSTGRES_DB:-office_buddy}
     depends_on:
       - db
+    networks:
+      - internal
+      # - web
     # Kein ports-Mapping: die App ist nur ueber Traefik erreichbar.
     # Ohne eigenen Proxy zum lokalen Test temporaer aktivieren:
     # ports:
@@ -33,8 +38,6 @@ services:
     #   - "traefik.http.routers.office-buddy.entrypoints=websecure"
     #   - "traefik.http.routers.office-buddy.tls.certresolver=${TRAEFIK_CERTRESOLVER:-le}"
     #   - "traefik.http.services.office-buddy.loadbalancer.server.port=${APP_PORT:-3000}"
-    # networks:
-    #   - web
 
   db:
     image: postgres:16-alpine
@@ -44,13 +47,16 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-office}
       POSTGRES_PASSWORD: ${APP_POSTGRES_PASSWORD:?APP_POSTGRES_PASSWORD fehlt in .env}
       POSTGRES_DB: ${POSTGRES_DB:-office_buddy}
+    networks:
+      - internal
     volumes:
       - app_db:/var/lib/postgresql/data
 
 volumes:
   app_db:
 
-# --- Traefik-Netzwerk (aktivieren: # entfernen) ---
-# networks:
-#   web:
-#     external: true
+networks:
+  internal: {}
+  # --- Traefik-Netzwerk (aktivieren: # entfernen) ---
+  # web:
+  #   external: true

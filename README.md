@@ -40,7 +40,7 @@ set -a; . ./.env; set +a
 curl -fsS "https://${DOMAIN}/health"    # über Traefik -> {"ok":true,...}
 ```
 
-**Eine Compose-Datei genügt**: `docker-compose.yml` enthält App + DB; die Traefik-Integration liegt als Kommentar direkt in der Datei — bei `app.labels`, `app.networks` und `networks.web` einfach das `#` entfernen. Router: Host-Regel auf `${DOMAIN}`, `entrypoints=websecure`, `tls.certresolver=${TRAEFIK_CERTRESOLVER:-le}` (in `.env` anpassbar). Die App veröffentlicht **keinen Host-Port** — erreichbar nur über Traefik (Netzwerk `web`). Debug direkt im Container: `docker compose exec app wget -qO- "http://127.0.0.1:${APP_PORT:-3000}/health"`. Ohne eigenen Proxy kannst du in der Compose temporär `ports: - "${APP_PORT:-3000}:${APP_PORT:-3000}"` einkommentieren (Host-Port muss frei sein).
+**Eine Compose-Datei genügt**: `docker-compose.yml` enthält App + DB; die Traefik-Integration liegt als Kommentar direkt in der Datei — bei `app.labels`, der Zeile `# - web` unter `app.networks` und `networks.web` einfach das `#` entfernen. Router: Host-Regel auf `${DOMAIN}`, `entrypoints=websecure`, `tls.certresolver=${TRAEFIK_CERTRESOLVER:-le}` (in `.env` anpassbar). Die App veröffentlicht **keinen Host-Port** — erreichbar nur über Traefik (Netzwerk `web`). Debug direkt im Container: `docker compose exec app wget -qO- "http://127.0.0.1:${APP_PORT:-3000}/health"`. Ohne eigenen Proxy kannst du in der Compose temporär `ports: - "${APP_PORT:-3000}:${APP_PORT:-3000}"` einkommentieren (Host-Port muss frei sein).
 
 ### .env-Beispiel
 

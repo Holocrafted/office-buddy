@@ -52,7 +52,7 @@ set -a; . ./.env; set +a
 curl -fsS "https://${DOMAIN}/health"    # über Traefik -> {"ok":true,...}
 ```
 
-Eine Compose-Datei genügt: `docker-compose.yml` enthält App + DB. Die Traefik-Integration liegt als Kommentar in derselben Datei — bei `app.labels` (Host-Regel auf `${DOMAIN}`, `entrypoints=websecure`, `tls.certresolver=${TRAEFIK_CERTRESOLVER:-le}`), `app.networks: [web]` und `networks.web.external: true` einfach das `#` entfernen. Resolver-Name ggf. via `TRAEFIK_CERTRESOLVER` in der `.env` anpassen.
+Eine Compose-Datei genügt: `docker-compose.yml` enthält App + DB. Die Traefik-Integration liegt als Kommentar in derselben Datei — bei `app.labels` (Host-Regel auf `${DOMAIN}`, `entrypoints=websecure`, `tls.certresolver=${TRAEFIK_CERTRESOLVER:-le}`), der Zeile `# - web` unter `app.networks` und `networks.web` (`external: true`) einfach das `#` entfernen. Resolver-Name ggf. via `TRAEFIK_CERTRESOLVER` in der `.env` anpassen.
 
 Die App veröffentlicht keinen Host-Port — sie ist nur über Traefik erreichbar (Netzwerk `web`). Debug im Container: `docker compose exec app wget -qO- "http://127.0.0.1:${APP_PORT:-3000}/health"`. Ohne eigenen Proxy kannst du in `docker-compose.yml` temporär `ports: - "${APP_PORT:-3000}:${APP_PORT:-3000}"` einkommentieren (Host-Port muss frei sein).
 
