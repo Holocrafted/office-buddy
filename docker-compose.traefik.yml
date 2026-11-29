@@ -11,7 +11,7 @@ services:
       - "traefik.http.routers.office-buddy.rule=Host(`${DOMAIN}`)"
       - "traefik.http.routers.office-buddy.entrypoints=websecure"
       - "traefik.http.routers.office-buddy.tls.certresolver=${TRAEFIK_CERTRESOLVER:-le}"
-      - "traefik.http.services.office-buddy.loadbalancer.server.port=3000"
+      - "traefik.http.services.office-buddy.loadbalancer.server.port=${APP_PORT:-3000}"
     networks:
       - web
 
