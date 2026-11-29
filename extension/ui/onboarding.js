@@ -48,11 +48,17 @@
   }
 
   document.getElementById('create').addEventListener('click', async () => {
+    const msg = document.getElementById('msg');
     const name = document.getElementById('name').value.trim() || 'Buddy';
     const speciesId = document.getElementById('species').value;
-    await OfficeBuddyApi.create(name, speciesId, selectedColor);
-    chrome.tabs.create({ url: chrome.runtime.getURL('ui/popup.html') });
-    window.close();
+    try {
+      const res = await OfficeBuddyApi.create(name, speciesId, selectedColor);
+      if (!res || !res.ok) throw new Error((res && res.error) || 'create fehlgeschlagen');
+      chrome.tabs.create({ url: chrome.runtime.getURL('ui/popup.html') });
+      window.close();
+    } catch (e) {
+      if (msg) msg.textContent = 'Fehler: ' + (e && e.message ? e.message : e);
+    }
   });
 
   fillSpecies();

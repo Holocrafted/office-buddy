@@ -1,12 +1,13 @@
 {
   "name": "office-buddy",
-  "version": "0.1.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Pixeliger Office-Companion im Tamagotchi-Stil (MV3 Browser-Extension, lokal-first)",
   "scripts": {
     "test": "node tests/run-tests.js",
+    "test:background": "node tests/background-test.js",
     "test:server": "node tests/server-tests.js",
     "test:integration": "node tests/integration-test.js",
-    "test:all": "node tests/run-tests.js && node tests/server-tests.js && node tests/integration-test.js"
+    "test:all": "node tests/run-tests.js && node tests/background-test.js && node tests/server-tests.js && node tests/integration-test.js"
   }
 }

@@ -19,8 +19,19 @@
     }
   }
 
+  function showError(e) {
+    const el = document.getElementById('mood');
+    if (el) el.textContent = 'Fehler: ' + (e && e.message ? e.message : e) + ' — laeuft der Background-Service-Worker?';
+  }
+
   async function refresh() {
-    const res = await OfficeBuddyApi.getState();
+    let res;
+    try {
+      res = await OfficeBuddyApi.getState();
+    } catch (e) {
+      showError(e);
+      return;
+    }
     const c = res && res.companion;
     if (!c) {
       chrome.tabs.create({ url: chrome.runtime.getURL('ui/onboarding.html') });
@@ -41,8 +52,12 @@
 
   document.querySelectorAll('button[data-care]').forEach((btn) => {
     btn.addEventListener('click', async () => {
-      await OfficeBuddyApi.care(btn.getAttribute('data-care'));
-      refresh();
+      try {
+        await OfficeBuddyApi.care(btn.getAttribute('data-care'));
+        refresh();
+      } catch (e) {
+        showError(e);
+      }
     });
   });
   document.getElementById('open-minigame').addEventListener('click', () => {

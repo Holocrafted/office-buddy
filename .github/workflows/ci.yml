@@ -17,6 +17,8 @@ jobs:
           node-version: 22
       - name: Extension-Tests (npm test)
         run: npm test
+      - name: Background-Tests (npm run test:background, simulierter Service Worker)
+        run: npm run test:background
       - name: Server-Unit-Tests (npm run test:server)
         run: |
           npm install --prefix server --no-audit --no-fund

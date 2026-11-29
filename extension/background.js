@@ -33,7 +33,7 @@ const Burn = (typeof self !== 'undefined' ? self : globalThis).OfficeBuddyBurn;
 
 const CARE_TICK_ALARM = 'care-tick';
 const CARE_TICK_MINUTES = 5;
-const PAIRING_URL = 'https://<server>/extension/verbinden?t=';
+const PAIRING_PATH = '/extension/verbinden?t=';
 
 async function getCompanion() {
   return Storage.get(Storage.KEYS.companion);
@@ -88,17 +88,25 @@ async function handleMessage(msg) {
 
 if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
-    handleMessage(msg).then(sendResponse);
+    handleMessage(msg).then(sendResponse, (err) => {
+      // z. B. unbekannte Care-Aktion: saubere Fehler-Antwort statt hängendem Port
+      sendResponse({ ok: false, error: String((err && err.message) || err) });
+    });
     return true; // async response
   });
 
   chrome.runtime.onInstalled.addListener((details) => {
-    // Pairing-Onboarding: one-time token an die Web-App (Phase 2: echter Server).
+    // Pairing-Onboarding: one-time token an die Web-App — nur wenn in den Settings
+    // ein serverUrl konfiguriert ist (sonst gaebe es ein kaputtes Tab mit Platzhalter).
     if (details.reason === 'install') {
-      const token = (typeof crypto !== 'undefined' && crypto.randomUUID)
-        ? crypto.randomUUID()
-        : String(Date.now()) + Math.random();
-      chrome.tabs.create({ url: PAIRING_URL + encodeURIComponent(token) });
+      Storage.get(Storage.KEYS.settings).then((settings) => {
+        const base = settings && settings.serverUrl;
+        if (!base) return;
+        const token = (typeof crypto !== 'undefined' && crypto.randomUUID)
+          ? crypto.randomUUID()
+          : String(Date.now()) + Math.random();
+        chrome.tabs.create({ url: String(base).replace(/\/+$/, '') + PAIRING_PATH + encodeURIComponent(token) });
+      });
     }
     chrome.alarms.create(CARE_TICK_ALARM, { periodInMinutes: CARE_TICK_MINUTES });
     if (Reminders && chrome.alarms && chrome.notifications) {
