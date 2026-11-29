@@ -58,7 +58,7 @@ extension/
     onboarding.html/.js    # Name + Spezies + Farbe
     minigame.html/.js      # Reaktionsspiel im Tab
     burn.html/.js          # Sorgen loswerden + Burn-Animation
-    render.js              # 8-Bit-Pixel-Renderer (16×16-Sprite: Schleim mit Gesicht), sonst Pixel-Blob; sprites.html = Dev-Übersicht aller Sprites
+    render.js              # 8-Bit-Pixel-Renderer (32×32-Sprite: Schleim mit Gesicht), sonst Pixel-Blob; sprites.html = Dev-Übersicht aller Sprites
     api.js                 # runtime.sendMessage Client
     styles.css
 tests/run-tests.js         # npm test

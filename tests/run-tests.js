@@ -135,12 +135,12 @@ test('render: pixelPalette — Outline dunkler als Fill, Glanz heller, Ink fix',
   assertEq(pal.ink, '#1c1f2a', 'ink');
 });
 
-test('render: slimeCells — 16×16-Pixel-Sprite mit Body/Augen/Glanz/Mund je Mood, Blinzeln', () => {
+test('render: slimeCells — 32×32-Pixel-Sprite mit Body/Augen/Glanz/Mund je Mood, Blinzeln', () => {
   const happy = Render.slimeCells('happy', false);
   const types = {};
   for (const c of happy) {
     types[c.type] = true;
-    assert(c.x >= 0 && c.x < 16 && c.y >= 0 && c.y < 16, 'Zelle im 16×16-Gitter');
+    assert(c.x >= 0 && c.x < Render.GRID && c.y >= 0 && c.y < Render.GRID, 'Zelle im ' + Render.GRID + '×' + Render.GRID + '-Gitter');
   }
   assert(types.fill && types.outline && types.eye && types.glint && types.highlight, 'fill/outline/eye/glint/highlight vorhanden');
   const mouthHappy = happy.filter((c) => c.type === 'mouth').map((c) => c.x + ',' + c.y).sort().join(' ');
