@@ -1,9 +1,9 @@
 # Minimal-Compose: App (GHCR-Image) + Postgres (db).
-# App-Image: Default ghcr.io/Holocrafted/office-buddy/server:latest, ueber APP_IMAGE in .env overridable.
+# App-Image: Default ghcr.io/holocrafted/office-buddy/server:latest, ueber APP_IMAGE in .env overridable.
 # Erweitert mit Traefik + Authentik siehe README.md.
 services:
   app:
-    image: ${APP_IMAGE:-ghcr.io/Holocrafted/office-buddy/server:latest}
+    image: ${APP_IMAGE:-ghcr.io/holocrafted/office-buddy/server:latest}
     restart: unless-stopped
     env_file:
       - .env

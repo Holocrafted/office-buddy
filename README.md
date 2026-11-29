@@ -25,7 +25,7 @@ DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/office_buddy_test npm r
 ## Server-Deploy (GHCR-Image, minimal)
 
 Die `docker-compose.yml` im Repo enthält **App + Postgres (`db`)**: die App zieht das fertige Image aus GHCR
-(Default `ghcr.io/Holocrafted/office-buddy/server:latest` — jeder CI-Build bekommt den Tag `latest`;
+(Default `ghcr.io/holocrafted/office-buddy/server:latest` — jeder CI-Build bekommt den Tag `latest`;
 zum Pinnen/Rollback `APP_IMAGE` in der `.env` setzen, z. B. `.../server:sha-abc1234` oder `...:v0.2.0`),
 die DB läuft als eigener Container im Volume `app_db`. Reverse Proxy kommt vom Server selbst (z. B. bestehender Traefik), konfiguriert über die `.env`.
 
@@ -62,7 +62,7 @@ AUTH_MODE=local
 
 # --- App (server/) ---
 # APP_IMAGE nur setzen zum Pinnen/Rollback (Default in docker-compose.yml: ...:latest)
-#APP_IMAGE=ghcr.io/Holocrafted/office-buddy/server:sha-abc1234
+#APP_IMAGE=ghcr.io/holocrafted/office-buddy/server:sha-abc1234
 APP_PORT=3000
 APP_BASE_URL=https://${DOMAIN}
 SESSION_SECRET=change-me-long-random
