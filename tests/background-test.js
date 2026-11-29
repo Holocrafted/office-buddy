@@ -147,18 +147,30 @@ test('background: onInstalled ohne serverUrl oeffnet KEIN Tab (kein https://<ser
   for (const u of sb.__tabs) assert(u.indexOf('<server>') === -1, 'kein Platzhalter-URL');
 });
 
-test('background: onInstalled mit settings.serverUrl oeffnet Pairing-Tab mit Token', async () => {
+test('background: onInstalled mit serverUrl registriert Token serverseitig UND oeffnet Tab damit', async () => {
   const sb = makeSandbox();
-  sb.__storage.settings = { serverUrl: 'https://officebuddy.example.com/' };
+  const calls = [];
+  sb.fetch = async (url, opts) => {
+    calls.push({ url: String(url), method: (opts && opts.method) || 'GET' });
+    if (String(url).indexOf('/api/pairing/register') !== -1) {
+      return { ok: true, status: 200, json: async () => ({ ok: true, token: 'reg-token-123', expiresAt: 1 }) };
+    }
+    return { ok: true, status: 202, json: async () => ({ ok: false, pending: true }) };
+  };
+  sb.__storage.settings = { serverUrl: 'https://officebuddy.example.com/', pairingPollMs: 1, pairingMaxAttempts: 2 };
   sb.fireInstalled('install');
-  await sb.sleep(300);
+  await sb.sleep(100);
+  assert(calls.some((c) => c.url.indexOf('/api/pairing/register') !== -1 && c.method === 'POST'), 'POST /api/pairing/register VOR dem Tab (sonst Claim 410)');
   assertEq(sb.__tabs.length, 1, 'genau ein Tab');
-  assert(/^https:\/\/officebuddy\.example\.com\/extension\/verbinden\?t=.+/.test(sb.__tabs[0]), 'Pairing-URL korrekt: ' + sb.__tabs[0]);
+  assert(/^https:\/\/officebuddy\.example\.com\/extension\/verbinden\?t=reg-token-123$/.test(sb.__tabs[0]), 'Tab-URL mit server-registriertem Token: ' + sb.__tabs[0]);
 });
 
 test('background: Pairing — Poll liefert Device-JWT, wird gespeichert, Companion wird gepullt', async () => {
   const sb = makeSandbox();
   sb.fetch = async (url) => {
+    if (String(url).indexOf('/api/pairing/register') !== -1) {
+      return { ok: true, status: 200, json: async () => ({ ok: true, token: 'reg-token-xyz' }) };
+    }
     if (String(url).indexOf('/api/pairing/poll') !== -1) {
       return { ok: true, status: 200, json: async () => ({ ok: true, deviceToken: 'jwt.abc.def' }) };
     }
@@ -168,7 +180,7 @@ test('background: Pairing — Poll liefert Device-JWT, wird gespeichert, Compani
   sb.fireInstalled('install');
   await sb.sleep(150);
   assertEq(sb.__tabs.length, 1, 'Pairing-Tab geoeffnet');
-  assert(/\/extension\/verbinden\?t=/.test(sb.__tabs[0]), 'Tab-URL korrekt');
+  assert(/\/extension\/verbinden\?t=reg-token-xyz/.test(sb.__tabs[0]), 'Tab-URL mit registriertem Token');
   assertEq(sb.__storage.settings.deviceToken, 'jwt.abc.def', 'deviceToken gespeichert');
   const st = await sb.send({ type: 'getState' });
   assert(st.companion && st.companion.name === 'WebBuddy', 'Web-Companion nach Pairing adoptiert: ' + JSON.stringify(st.companion && st.companion.name));

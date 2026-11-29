@@ -12,9 +12,16 @@
       body: JSON.stringify({ token })
     }).then(async (r) => {
       const j = await r.json();
-      document.getElementById('status').textContent = j.ok
-        ? '✓ Verbunden! Die Extension kann jetzt synchronisieren.'
-        : 'Fehler: ' + (j.error || r.status);
+      const el = document.getElementById('status');
+      if (j.ok) {
+        el.textContent = '✓ Verbunden! Die Extension kann jetzt synchronisieren.';
+      } else if (r.status === 410) {
+        el.textContent = 'Dieser Token wurde bereits verwendet oder ist abgelaufen (gültig: 5 Min, einmalig). Bitte in der Extension neu auf „Jetzt verbinden“ klicken.';
+      } else if (r.status === 401) {
+        el.textContent = 'Nicht eingeloggt — bitte zuerst anmelden.';
+      } else {
+        el.textContent = 'Fehler: ' + (j.error || r.status);
+      }
     });
   </script>
 </body>

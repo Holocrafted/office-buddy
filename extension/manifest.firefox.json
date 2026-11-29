@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Office Buddy",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "description": "Pixeliger Office-Companion im Tamagotchi-Stil (lokal-first).",
   "permissions": ["storage", "alarms", "notifications"],
   "background": {
