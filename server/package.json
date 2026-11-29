@@ -1,6 +1,6 @@
 {
   "name": "office-buddy-server",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "private": true,
   "description": "Office Buddy Phase 2 — REST-API, Auth (Authentik OIDC + lokal Argon2id), Pairing, Whitelist-Sync, Postgres",
   "main": "index.js",

@@ -182,6 +182,9 @@ test('render: Tier-Sprite-Masken (fuchs/eevee/katze) valide 32×32 mit Augen + M
     const mSad = Render.spriteCells(id, 'sad', false).filter((c) => c.type === 'mouth').map((c) => c.x + ',' + c.y).sort().join(' ');
     assert(mHappy.length > 0 && mHappy !== mSad, id + ': smile ≠ frown');
     assertEq(Render.spriteCells(id, 'happy', true).filter((c) => c.type === 'eye').length, 0, id + ': blink schließt Augen');
+    const w0 = Render.spriteCells(id, 'happy', false, 'walk', 0).filter((c) => c.leg).map((c) => c.x).join(',');
+    const w2 = Render.spriteCells(id, 'happy', false, 'walk', 4).filter((c) => c.leg).map((c) => c.x).join(',');
+    assert(w0 !== w2, id + ': walk-Animation versetzt Beine (frame 0 vs 4)');
   }
 });
 
