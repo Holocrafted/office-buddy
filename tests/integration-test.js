@@ -65,11 +65,22 @@ let adminReg; // eigener Client fuer die Admin-Registrierung, damit `anon` wirkl
 let deviceTokenValue;
 let syncUpdatedAt;
 
-test('GET /health → 200 ok, AUTH_MODE=local', async () => {
+test('GET /health → 200 ok, AUTH_MODE=local, oidcEnabled=false, localEnabled=true', async () => {
   const r = await anon('/health');
   assertEq(r.status, 200, 'status');
   assert(r.json.ok === true, 'ok');
   assertEq(r.json.authMode, 'local', 'authMode');
+  assertEq(r.json.oidcEnabled, false, 'oidc aus bei local');
+  assertEq(r.json.localEnabled, true, 'local an');
+});
+
+test('AUTH_MODE=local: /auth/oidc/login nicht registriert → 404; /api/auth/meta meldet oidcEnabled=false', async () => {
+  const r = await anon('/auth/oidc/login');
+  assertEq(r.status, 404, 'oidc-Route bei local nicht vorhanden');
+  const m = await anon('/api/auth/meta');
+  assertEq(m.status, 200, 'meta 200');
+  assert(m.json.ok === true && m.json.localEnabled === true && m.json.oidcEnabled === false, 'meta-Flags');
+  assert(m.json.registrationOpen === true, 'registrationOpen default true');
 });
 
 test('CORS: API antwortet mit Access-Control-Allow-Origin:* (Extension-Fetch), OPTIONS → 204', async () => {
