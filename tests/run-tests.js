@@ -547,6 +547,15 @@ test('ui: Web-Dashboard (server/web) ist PWA/mobile-ready (viewport, manifest, s
   assert(sw.indexOf('/api/') !== -1, 'sw.js: API-Pfade müssen network-only sein');
 });
 
+test('ui: sw.js hat versionierten Cache (VERSION -> Cache-Name) + network-first für die Shell', () => {
+  // sonst serviert ein aktiver alter SW ewig die alten Assets (Cache-Name ändert sich nie)
+  const sw = fs.readFileSync(path.join(__dirname, '..', 'server', 'web', 'sw.js'), 'utf8');
+  assert(/const VERSION = '\d+\.\d+\.\d+'/.test(sw), 'sw.js: const VERSION = x.y.z fehlt');
+  assert(sw.indexOf("'office-buddy-' + VERSION") !== -1, 'sw.js: Cache-Name muss aus VERSION gebaut werden');
+  assert(sw.indexOf('function networkFirst') !== -1, 'sw.js: networkFirst-Strategie für die Shell fehlt');
+  assert(/SHELL_SET[\s\S]*networkFirst/.test(sw), 'sw.js: Shell-Assets (.html/.css/.js) müssen network-first sein');
+});
+
 /* ---------- Runner ---------- */
 
 (async () => {

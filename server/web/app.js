@@ -211,10 +211,13 @@
       }
       return;
     }
-    // Fallback (z. B. sehr alter Server ohne /api/auth/meta): health-String
+    // Fallback (z. B. sehr alter Server ohne /api/auth/meta): nur bei explizitem
+    // AUTH_MODE=local ausblenden — bei 'both'/'oidc'/unbekannt SSO-Button stehen lassen.
     const health = await api('/health');
-    if (!health.json || String(health.json.authMode || '').indexOf('oidc') === -1) {
-      el('sso-row').style.display = 'none';
+    const mode = health.json && health.json.authMode;
+    el('sso-row').style.display = mode === 'local' ? 'none' : '';
+    if (health.json && typeof health.json.localEnabled === 'boolean') {
+      el('local-block').style.display = health.json.localEnabled ? '' : 'none';
     }
   }
 

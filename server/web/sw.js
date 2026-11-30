@@ -1,7 +1,12 @@
-/* sw.js — PWA-Service-Worker fürs Web-Dashboard (v0.4.0).
- * Shell (HTML/CSS/JS/Icons) cache-first, API/Auth immer network-only.
+/* sw.js — PWA-Service-Worker fürs Web-Dashboard.
+ * WICHTIG: VERSION bei jedem Release anpassen — der Cache-Name hängt daran, damit das
+ * neue SW bei activate alle alten Caches löscht (sonst serviert ein aktiver alter SW
+ * ewig die gecachten alten Assets, z. B. app.js — Symptom: UI "blinkt" dann alt).
+ * Strategie: Shell (HTML/CSS/JS/manifest) network-first (Updates kommen sofort durch,
+ * offline Fallback auf Cache), Icons + /vendor/ cache-first, API/Auth/Downloads network-only.
  * Burn-/Kalender-Daten liegen sowieso nur in der Extension, nie hier. */
-const CACHE = 'office-buddy-v1';
+const VERSION = '0.4.0';
+const CACHE = 'office-buddy-' + VERSION;
 const SHELL = [
   '/',
   '/index.html',
@@ -16,6 +21,7 @@ const SHELL = [
   '/icons/icon-192.png',
   '/icons/icon-512.png',
 ];
+const SHELL_SET = new Set(SHELL);
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
@@ -33,21 +39,39 @@ self.addEventListener('activate', (e) => {
   );
 });
 
+function networkFirst(request) {
+  return fetch(request).then((res) => {
+    if (res && res.ok) {
+      const copy = res.clone();
+      caches.open(CACHE).then((c) => c.put(request, copy));
+    }
+    return res;
+  }).catch(() => caches.match(request).then((hit) => hit || (request.mode === 'navigate' ? caches.match('/index.html') : Response.error())));
+}
+
+function cacheFirst(request) {
+  return caches.match(request).then((hit) => hit || fetch(request).then((res) => {
+    if (res && res.ok) {
+      const copy = res.clone();
+      caches.open(CACHE).then((c) => c.put(request, copy));
+    }
+    return res;
+  }));
+}
+
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  // API/Auth/Verbinden/Downloads: immer frisch aus dem Netz
+  // API/Auth/Verbinden/Downloads: immer frisch aus dem Netz (nie cachen)
   if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/auth/') ||
       url.pathname.startsWith('/extension/') || url.pathname.startsWith('/download/')) {
     return;
   }
-  e.respondWith(
-    caches.match(e.request).then((hit) => hit || fetch(e.request).then((res) => {
-      if (res && res.ok && url.pathname.startsWith('/vendor/')) {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(e.request, copy));
-      }
-      return res;
-    }).catch(() => caches.match('/index.html')))
-  );
+  if (SHELL_SET.has(url.pathname) || url.pathname.endsWith('.html') ||
+      url.pathname.endsWith('.css') || url.pathname.endsWith('.js') || url.pathname.endsWith('.webmanifest')) {
+    e.respondWith(networkFirst(e.request));
+  } else {
+    // Icons, /vendor/, Sonstiges: cache-first
+    e.respondWith(cacheFirst(e.request));
+  }
 });
