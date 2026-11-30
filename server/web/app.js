@@ -198,12 +198,27 @@
 
   /* ---------- Load / Auth ---------- */
 
-  async function load() {
+  // Auth-Meta entscheidet, welche Login-Wege angezeigt werden:
+  // SSO-Button bei oidcEnabled, lokales Formular bei localEnabled (AUTH_MODE=both zeigt beides).
+  async function loadAuthMeta() {
+    const meta = await api('/api/auth/meta');
+    if (meta.json && meta.json.ok) {
+      el('sso-row').style.display = meta.json.oidcEnabled ? '' : 'none';
+      el('local-block').style.display = meta.json.localEnabled ? '' : 'none';
+      if (meta.json.localEnabled && meta.json.registrationOpen === false) {
+        el('invite').style.display = '';
+        el('invite-hint').style.display = '';
+      }
+      return;
+    }
+    // Fallback (z. B. sehr alter Server ohne /api/auth/meta): health-String
     const health = await api('/health');
     if (!health.json || String(health.json.authMode || '').indexOf('oidc') === -1) {
       el('sso-row').style.display = 'none';
-      el('sso-divider').style.display = 'none';
     }
+  }
+
+  async function load() {
     const me = await api('/api/me');
     if (me.status !== 200 || !me.json || !me.json.ok) {
       el('login-view').style.display = '';
@@ -250,15 +265,6 @@
     el('msg').textContent = 'Fehler: ' + ((r.json && r.json.error) || r.status);
   }
 
-  // Login-Seite: Einladungsfeld nur anzeigen, wenn Registrierung auf "invite only" steht
-  (async () => {
-    const meta = await api('/api/auth/meta');
-    if (meta.json && meta.json.ok && meta.json.localEnabled && meta.json.registrationOpen === false) {
-      el('invite').style.display = '';
-      el('invite-hint').style.display = '';
-    }
-  })();
-
   el('btn-register').addEventListener('click', () => localAuth('register'));
   el('btn-login').addEventListener('click', () => localAuth('login'));
 
@@ -293,5 +299,6 @@
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   }
 
+  loadAuthMeta(); // SSO-Button / lokales Formular / Einladungsfeld je nach AUTH_MODE + registration_open
   load();
 })();

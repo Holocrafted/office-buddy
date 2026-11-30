@@ -109,7 +109,7 @@ function rowToRecord(row) {
 }
 
 /* ---------- Health ---------- */
-app.get('/health', (req, res) => res.json({ ok: true, phase: 2, authMode: AUTH_MODE }));
+app.get('/health', (req, res) => res.json({ ok: true, phase: 2, authMode: AUTH_MODE, oidcEnabled: OIDC_ENABLED, localEnabled: LOCAL_ENABLED }));
 
 /* ---------- OIDC (Authentik) ---------- */
 if (OIDC_ENABLED) {
