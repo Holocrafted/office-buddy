@@ -19,6 +19,9 @@ const Burn = require('../extension/lib/burn.js');
 const Sync = require('../extension/lib/sync.js');
 const Reminders = require('../extension/lib/reminders.js');
 const Calendar = require('../extension/lib/calendar.js');
+const GameRun = require('../extension/lib/gamerun.js');
+const Battle = require('../extension/lib/battle.js');
+const Farm = require('../extension/lib/farm.js');
 
 const tests = [];
 function test(name, fn) { tests.push({ name, fn }); }
@@ -554,6 +557,126 @@ test('ui: sw.js hat versionierten Cache (VERSION -> Cache-Name) + network-first 
   assert(sw.indexOf("'office-buddy-' + VERSION") !== -1, 'sw.js: Cache-Name muss aus VERSION gebaut werden');
   assert(sw.indexOf('function networkFirst') !== -1, 'sw.js: networkFirst-Strategie für die Shell fehlt');
   assert(/SHELL_SET[\s\S]*networkFirst/.test(sw), 'sw.js: Shell-Assets (.html/.css/.js) müssen network-first sein');
+});
+
+/* ---------- minigames: gamerun (Jump & Run) ---------- */
+
+test('gamerun: levelFor/speedFor — Level alle 400px, Speed steigt monoton', () => {
+  assertEq(GameRun.levelFor(0), 1, 'Start Level 1');
+  assertEq(GameRun.levelFor(399), 1, '399px noch L1');
+  assertEq(GameRun.levelFor(400), 2, '400px = L2');
+  assertEq(GameRun.levelFor(1200), 4, '1200px = L4');
+  assert(GameRun.speedFor(1) === GameRun.BASE_SPEED, 'L1 = Base');
+  assert(GameRun.speedFor(5) > GameRun.speedFor(2), 'Speed steigt');
+  assert(GameRun.speedFor(2) > GameRun.speedFor(1), 'monoton');
+});
+
+test('gamerun: gapFor — nie unter MIN_GAP, wird mit Level enger; obstacleFor — Typen je Level', () => {
+  for (let l = 1; l <= 10; l++) {
+    for (let i = 0; i < 50; i++) {
+      const g = GameRun.gapFor(l, Math.random);
+      assert(g >= GameRun.MIN_GAP, 'gap >= MIN_GAP (L' + l + ')');
+    }
+  }
+  const avg = (l) => { let s = 0; for (let i = 0; i < 200; i++) s += GameRun.gapFor(l, Math.random); return s / 200; };
+  assert(avg(8) < avg(1), 'Gap im Schnitt enger bei hohem Level');
+  assert(['block', 'spike'].indexOf(GameRun.obstacleFor(1, () => 0.1).type) !== -1, 'L1 nur block/spike');
+  assertEq(GameRun.obstacleFor(3, () => 0.1).type, 'tall', 'L3 kann tall');
+  assertEq(GameRun.obstacleFor(5, () => 0.9).type, 'double', 'L5 kann double');
+  assert(GameRun.canDoubleJump(4) === true && GameRun.canDoubleJump(3) === false, 'Doppelsprung ab L4');
+});
+
+test('gamerun: hits (AABB) + xpFor Formel', () => {
+  assert(GameRun.hits({ x: 0, y: 0, w: 10, h: 10 }, { x: 5, y: 5, w: 10, h: 10 }), 'overlap -> hit');
+  assert(!GameRun.hits({ x: 0, y: 0, w: 10, h: 10 }, { x: 10, y: 0, w: 10, h: 10 }), 'berühren nicht -> kein Hit');
+  assert(!GameRun.hits({ x: 0, y: 0, w: 10, h: 10 }, { x: 0, y: 20, w: 10, h: 10 }), 'nebeneinander y -> kein Hit');
+  assertEq(GameRun.xpFor(0, 1), 8, 'L1, 0px = 8 XP');
+  assertEq(GameRun.xpFor(950, 3), 3 * 8 + 9, 'L3, 950px = 33 XP');
+});
+
+/* ---------- minigames: battle (Wellen) ---------- */
+
+test('battle: enemiesForWave — Anzahl/Hp skalieren, Boss jede 5. Welle, Typen office-typisch', () => {
+  const w1 = Battle.enemiesForWave(1, () => 0);
+  assertEq(w1.length, 4, 'W1: 2+1*2 = 4 Gegner');
+  assert(w1.every((e) => e.type === 'ticket'), 'W1 nur Tickets (rand=0)');
+  const w3 = Battle.enemiesForWave(3, () => 0);
+  assertEq(w3.length, 8, 'W3: 2+3*2 = 8');
+  assert(w3.some((e) => e.type === 'dust'), 'ab W2 Staub möglich (rand=0 -> 0<0.3)');
+  const w5 = Battle.enemiesForWave(5, () => 0);
+  assert(w5.some((e) => e.type === 'boss'), 'W5 hat Boss 📋');
+  assert(w5.find((e) => e.type === 'boss').maxHp > Battle.ENEMY_TYPES.boss.hp, 'Boss-HP skaliert');
+  assert(Battle.enemiesForWave(2, () => 0).every((e) => e.hp >= 1), 'hp >= 1');
+  assert(Battle.ENEMY_TYPES.ticket.icon === '📄' && Battle.ENEMY_TYPES.dust.icon === '🌫️', 'Office-Gegner');
+});
+
+test('battle: waveXp, canPlaceTurret, vacuumHit (Cooldown + Radius + Schaden)', () => {
+  assertEq(Battle.waveXp(3, 7), 37, 'waveXp = wave*10 + kills');
+  const slots = new Array(Battle.TURRET_SLOTS).fill(false);
+  assert(Battle.canPlaceTurret(slots, 0, 3).ok === true, 'freier Slot + Punkte ok');
+  slots[0] = true;
+  assertEq(Battle.canPlaceTurret(slots, 0, 3).reason, 'occupied', 'belegt abgelehnt');
+  assertEq(Battle.canPlaceTurret(slots, 1, 2).reason, 'not enough points', 'zu wenig Punkte');
+  assertEq(Battle.canPlaceTurret(slots, 99, 9).reason, 'invalid slot', 'ungültiger Slot');
+  const enemies = [{ x: 100, y: 100, size: 20 }, { x: 300, y: 100, size: 20 }];
+  const v = Battle.vacuumHit(enemies, 110, 100, 1000, 0);
+  assert(v.ok && v.hit.length === 1 && v.dmg === Battle.VACUUM_DMG, 'nur Gegner im Radius getroffen');
+  const v2 = Battle.vacuumHit(enemies, 110, 100, 1000 + 100, 1000);
+  assertEq(v2.ok, false, 'Cooldown greift');
+  const v3 = Battle.vacuumHit(enemies, 110, 100, 1000 + 900, 1000);
+  assert(v3.ok === true, 'nach Cooldown wieder ok');
+});
+
+/* ---------- minigames: farm ---------- */
+
+test('farm: defaultState + sanitizeFarm (kaputte Daten -> Default)', () => {
+  const s = Farm.defaultState();
+  assertEq(s.level, 1, 'Start L1');
+  assertEq(s.seeds.carrot, 5, '5 Karotten-Samen');
+  assertEq(s.plots.length, Farm.PLOTS, 'PLOTS Felder');
+  assert(s.plots.every((p) => p === null), 'alle leer');
+  const bad = Farm.sanitizeFarm({ xp: 'abc', seeds: { carrot: -3, hack: 5 }, plots: [{ crop: 'hack', plantedAt: 1 }, 'müll', null] });
+  assertEq(bad.xp, 0, 'xp garbage -> 0');
+  assertEq(bad.seeds.carrot, 5, 'negativer Bestand -> Default (5)');
+  assertEq(bad.seeds.hack, undefined, 'unbekannte Kultur wird verworfen');
+  assertEq(bad.plots[0], null, 'unbekannte crop im Plot wird verworfen');
+  assertEq(Farm.sanitizeFarm(null).plots.length, Farm.PLOTS, 'null -> default');
+});
+
+test('farm: plant/water/growth/harvest — inkl. Offline-Wachstum (Zeitstempel) und Wasser-Boost', () => {
+  const s = Farm.defaultState();
+  const now = 1_000_000;
+  // plant
+  assertEq(Farm.plant(s, 0, 'tomato', now).ok, false, 'Tomate noch locked auf L1');
+  assertEq(Farm.plant(s, 0, 'carrot', now).ok, true, 'Karotte pflanzbar');
+  assertEq(s.seeds.carrot, 4, 'Saatgut -1');
+  assertEq(Farm.plant(s, 0, 'carrot', now).ok, false, 'belegt -> Fehler');
+  assertEq(Farm.plant(s, 99, 'carrot', now).ok, false, 'ungültiger Slot');
+  assertEq(Farm.plant(s, 1, 'carrot', now).ok, true, 'zweites Feld ok');
+  // growth: 0% -> 100% nach growMs; offline: plantedAt in der Vergangenheit
+  assertEq(Farm.growth(s.plots[0], now), 0, 'frisch gepflanzt = 0%');
+  assert(Farm.growth(s.plots[0], now + 15000) > 0.49 && Farm.growth(s.plots[0], now + 15000) < 0.51, 'nach 15s = 50%');
+  assertEq(Farm.isGrown(s.plots[0], now + 30000), true, 'nach 30s reif');
+  assert(Farm.isGrown({ crop: 'carrot', plantedAt: now - 999999, watered: false }, now), 'offline: weit in Vergangenheit gepflanzt -> reif');
+  // water: 2x Wachstum, nur einmal
+  assertEq(Farm.water(s, 1).ok, true, 'gießen ok');
+  assertEq(Farm.water(s, 1).ok, false, 'zweimal gießen abgelehnt');
+  assert(Farm.growth(s.plots[1], now + 15000) >= 0.99, 'gegossen: nach 15s ~100% (2x)');
+  // harvest: nur reif; XP + Wasser-Bonus + Saatgut zurück; Farm-XP/Level
+  assertEq(Farm.harvest(s, 0, now + 1000).ok, false, 'noch nicht reif -> kein Ernten');
+  const h = Farm.harvest(s, 0, now + 30000, () => 0.99);
+  assertEq(h.ok, true, 'reif -> ernten ok');
+  assertEq(h.xp, 5, 'Karotte 5 XP (ungegossen)');
+  assert(s.plots[0] === null, 'Feld geleert');
+  assert(s.seeds.carrot >= 4 + 1, 'Saatgut zurück (min 1)');
+  const h2 = Farm.harvest(s, 1, now + 30000, () => 0.5);
+  assertEq(h2.xp, Math.round(5 * 1.25), 'gegossen: +25% XP');
+  assertEq(s.level, 1, '10 Farm-XP -> noch L1');
+  // Level-Unlocks
+  Farm.addFarmXp(s, 200);
+  assertEq(s.level, 3, '210 XP -> L3');
+  assert(Farm.unlockedCrops(3).map((c) => c.id).join(',') === 'carrot,tomato,pumpkin', 'L3: carrot+tomato+pumpkin');
+  assert(Farm.isUnlocked('melon', 4) === false && Farm.isUnlocked('melon', 5) === true, 'Melone ab L5');
 });
 
 /* ---------- Runner ---------- */

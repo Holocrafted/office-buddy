@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14161f">
+  <title>Office Buddy — VS Tickets &amp; Staub</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <h1>VS Tickets &amp; Staub</h1>
+  <p class="hint">Klick auf Gegner = saugen (Flächenschaden) · Klick auf leeres Turm-Feld = 🧹-Turm ({cost} Punkte) · Companion saugt selbst mit.</p>
+  <div class="stage">
+    <canvas id="game" class="game-canvas" width="480" height="280"></canvas>
+  </div>
+  <div id="hud" class="hud"></div>
+  <div class="buttons">
+    <button id="start">▶ Welle 1 starten</button>
+    <button class="secondary" id="back">← Minigames</button>
+  </div>
+  <div id="gameover" style="display:none">
+    <p id="go-text"></p>
+    <div class="buttons">
+      <button id="retry">↻ Nochmal</button>
+    </div>
+  </div>
+  <p id="msg"></p>
+
+  <script src="../lib/state.js"></script>
+  <script src="../lib/battle.js"></script>
+  <script src="api.js"></script>
+  <script src="render.js"></script>
+  <script src="battle.js"></script>
+</body>
+</html>

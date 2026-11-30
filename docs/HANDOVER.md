@@ -1,6 +1,6 @@
 # Office Buddy — Handover / Konzept-Dokument
 
-Stand: Grundkonzept abgeschlossen. Phase 1 (Extension-Scaffold) und Phase 2 (Server-Grundgerüst + Web-Dashboard) sind gebaut und getestet (npm test 30/30, npm run test:background 16/16, npm run test:server 13/13, npm run test:integration 39/39). Web-Dashboard (`server/web/index.html` + `app.js`): Login/SSO + Companion-Setup via `GET /api/species`, `GET /api/me`, `POST /api/companion` + Extension-Downloads unter `/download/` (gebaut von `scripts/pack-extensions.sh` im Image-Build) + Pairing-Button. Die Spezies-Definition ist serverseitig in `server/lib/species.js` gedoppelt (Extension arbeitet offline) — bei Änderungen BEIDE pflegen. PreRelease Alpha: erste Spezies „Schleim" (farbiger Quadrat-Slime mit lächelndem Gesicht) mit allen Grundfunktionen (Onboarding inkl. Live-Vorschau, Care, Minigame, Burn, Reminder) ist fertig. Dieses Dokument ist die Spezifikation für die weiteren Phasen.
+Stand: Grundkonzept abgeschlossen. Phase 1 (Extension-Scaffold) und Phase 2 (Server-Grundgerüst + Web-Dashboard) sind gebaut und getestet (npm test 38/38, npm run test:background 17/17, npm run test:server 18/18, npm run test:integration 48/48). Web-Dashboard (`server/web/index.html` + `app.js`): Login/SSO + Companion-Setup via `GET /api/species`, `GET /api/me`, `POST /api/companion` + Extension-Downloads unter `/download/` (gebaut von `scripts/pack-extensions.sh` im Image-Build) + Pairing-Button. Die Spezies-Definition ist serverseitig in `server/lib/species.js` gedoppelt (Extension arbeitet offline) — bei Änderungen BEIDE pflegen. PreRelease Alpha: erste Spezies „Schleim" (farbiger Quadrat-Slime mit lächelndem Gesicht) mit allen Grundfunktionen (Onboarding inkl. Live-Vorschau, Care, Minigame, Burn, Reminder) ist fertig. Dieses Dokument ist die Spezifikation für die weiteren Phasen.
 
 ## 1. Vision
 
@@ -53,12 +53,19 @@ extension/
     storage.js             # chrome.storage.local Wrapper (Keys: companion/settings/moodLog)
     reminders.js           # chrome.alarms + notifications
     minigame.js            # Scoring (rein)
+    gamerun.js             # Jump&Run-Regeln (Level/Speed/Lücken/Hindernisse/XP, rein)
+    battle.js              # Wave-Battle-Regeln (Gegner pro Welle, Türme, Vakuum, XP, rein)
+    farm.js                # Farm-Regeln (Crops, Wachstum per Zeitstempel = offline, Gießen, Unlocks, rein)
     burn.js                # Burn-after-writing (RAM-only, s.u.)
     sync.js                # SYNC_WHITELIST + deaktivierter Sync-Client
   ui/
     popup.html/.js         # Companion-Ansicht (Side Panel / Popup): Icon-Stats (füllend), Drag&Drop-Füttern, Klick=Streicheln, Kalender-Vorschau
     onboarding.html/.js    # Name + Spezies + Farbe
     minigame.html/.js      # Reaktionsspiel im Tab
+    games.html/.js         # Minigame-Hub mit Best-Scores
+    jump.html/.js          # Jump & Run (Companion als Spielfigur)
+    battle.html/.js        # Welle für Welle: Companion saugt Tickets/Staub, Turm-Bau
+    farm.html/.js          # Farming: Grid, Drag&Drop + Tap, Gießen, Offline-Wachstum, Unlocks
     burn.html/.js          # Sorgen loswerden + Burn-Animation
     calendar.js/.html/.js   # lokaler Kalender: ICS-Parser, manuelle Termine, .ics-Import (nie gesynct) + Benachrichtigungen
     render.js              # 8-Bit-Pixel-Renderer 32×32: Retro-Pixel-Maps (String-Zeilen) für alle 4 Spezies + Anim-Zustände idle/happy/sleep/sit/eat/pet/walk; sprites.html = Dev-Übersicht

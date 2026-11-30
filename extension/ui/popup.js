@@ -173,7 +173,7 @@
     chrome.tabs.create({ url: chrome.runtime.getURL('ui/calendar.html') });
   });
   document.getElementById('open-minigame').addEventListener('click', () => {
-    chrome.tabs.create({ url: chrome.runtime.getURL('ui/minigame.html') });
+    chrome.tabs.create({ url: chrome.runtime.getURL('ui/games.html') });
   });
   document.getElementById('open-burn').addEventListener('click', () => {
     chrome.tabs.create({ url: chrome.runtime.getURL('ui/burn.html') });

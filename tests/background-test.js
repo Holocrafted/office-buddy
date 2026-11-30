@@ -167,6 +167,34 @@ test('background: minigameResult vergibt XP (+10% wenn Companion happy), recordM
   assertEq(rm.moodLogLength, 1, 'moodLog Laenge 1');
 });
 
+test('background: gameResult (Minigames jump/battle/farm) vergibt XP + happy-Bonus + Best-Score in storage games', async () => {
+  const sb = makeSandbox();
+  await sb.send({ type: 'create', name: 'G', speciesId: 'fuchs', color: '#e8833a' });
+  // mood happy -> +10%: 100 -> 110
+  const r1 = await sb.send({ type: 'gameResult', game: 'jump', xp: 100, score: 950 });
+  assertEq(r1.ok, true, 'gameResult ok');
+  assertEq(r1.xp, 110, 'happy-Bonus 110');
+  assertEq(r1.best, 950, 'best score gespeichert');
+  let st = await sb.send({ type: 'getState' });
+  assertEq(st.companion.xp, 110, 'XP auf Companion');
+  // best wird nur bei höherem Score aktualisiert
+  const r2 = await sb.send({ type: 'gameResult', game: 'jump', xp: 10, score: 100 });
+  assertEq(r2.best, 950, 'best bleibt 950');
+  // mood nicht happy -> kein Bonus
+  sb.__storage.companion.mood = 'hungry';
+  const r3 = await sb.send({ type: 'gameResult', game: 'battle', xp: 50, score: 305 });
+  assertEq(r3.xp, 50, 'kein Bonus ohne happy');
+  // unbekanntes Spiel -> Fehler; xp wird gedeckelt
+  const bad = await sb.send({ type: 'gameResult', game: 'schach', xp: 5 });
+  assertEq(bad.ok, false, 'unbekanntes Spiel abgelehnt');
+  const big = await sb.send({ type: 'gameResult', game: 'farm', xp: 99999, score: 2 });
+  assertEq(big.xp, 1000, 'XP-Deckel 1000');
+  const games = sb.__storage.games;
+  assertEq(games.jump.plays, 2, 'plays gezählt');
+  assertEq(games.battle.best, 305, 'battle best');
+  assertEq(games.farm.best, 2, 'farm best = level als score');
+});
+
 test('background: care-tick-Alarm senkt Companion-Stats UND User-Stats (Decay)', async () => {
   const sb = makeSandbox();
   await sb.send({ type: 'create', name: 'G', speciesId: 'schleim', color: '#b388ff' });
