@@ -364,6 +364,10 @@ test('social: Freundschaftsanfrage — unbekannt → 404, selbst → 400', async
   assertEq(r.status, 404, 'unbekannt 404');
   r = await web('/api/social/requests', { method: 'POST', body: { username: 'itest_user' } });
   assertEq(r.status, 400, 'selbst 400');
+  r = await web('/api/social/requests/abc/accept', { method: 'POST' });
+  assertEq(r.status, 400, 'invalid id → 400 (nicht 500/NaN)');
+  r = await web('/api/social/friends/abc', { method: 'DELETE' });
+  assertEq(r.status, 400, 'invalid userId → 400 (nicht 500/NaN)');
 });
 
 test('social: Anfrage web→admin → pending; doppelt → 409; admin sieht incoming request', async () => {

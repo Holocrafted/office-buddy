@@ -582,7 +582,7 @@ app.get('/api/social/friends', requireSession, wrap(async (req, res) => {
 app.get('/api/social/requests', requireSession, wrap(async (req, res) => {
   const me = req.session.userId;
   const rows = await db.query(
-    'SELECT id, user_a, user_b, requested_by, created_at FROM friendships WHERE status = $1 ORDER BY created_at ASC',
+    'SELECT id, user_a, user_b, status, requested_by, created_at FROM friendships WHERE status = $1 ORDER BY created_at ASC',
     ['pending']
   );
   const requests = [];
@@ -627,7 +627,9 @@ app.post('/api/social/requests', requireSession, wrap(async (req, res) => {
 
 app.post('/api/social/requests/:id/accept', requireSession, wrap(async (req, res) => {
   const me = req.session.userId;
-  const row = await db.query('SELECT id, user_a, user_b, status, requested_by FROM friendships WHERE id = $1', [Number(req.params.id)]);
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return res.status(400).json({ ok: false, error: 'invalid id' });
+  const row = await db.query('SELECT id, user_a, user_b, status, requested_by FROM friendships WHERE id = $1', [id]);
   if (row.rows.length === 0) return res.status(404).json({ ok: false, error: 'request not found' });
   const r = row.rows[0];
   const [a, b] = social.pair(r.user_a, r.user_b);
@@ -641,7 +643,9 @@ app.post('/api/social/requests/:id/accept', requireSession, wrap(async (req, res
 
 app.post('/api/social/requests/:id/decline', requireSession, wrap(async (req, res) => {
   const me = req.session.userId;
-  const row = await db.query('SELECT id, user_a, user_b, status FROM friendships WHERE id = $1', [Number(req.params.id)]);
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return res.status(400).json({ ok: false, error: 'invalid id' });
+  const row = await db.query('SELECT id, user_a, user_b, status FROM friendships WHERE id = $1', [id]);
   if (row.rows.length === 0) return res.status(404).json({ ok: false, error: 'request not found' });
   const r = row.rows[0];
   const [a, b] = social.pair(r.user_a, r.user_b);
@@ -653,6 +657,7 @@ app.post('/api/social/requests/:id/decline', requireSession, wrap(async (req, re
 app.delete('/api/social/friends/:userId', requireSession, wrap(async (req, res) => {
   const me = req.session.userId;
   const other = Number(req.params.userId);
+  if (!Number.isInteger(other)) return res.status(400).json({ ok: false, error: 'invalid userId' });
   const [a, b] = social.pair(me, other);
   const r = await db.query("DELETE FROM friendships WHERE user_a = $1 AND user_b = $2 AND status = 'accepted'", [a, b]);
   if (r.rowCount === 0) return res.status(404).json({ ok: false, error: 'friendship not found' });
