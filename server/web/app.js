@@ -219,6 +219,13 @@
     b.textContent = who;
     el('top-user').appendChild(b);
     el('top-user').appendChild(document.createTextNode(' · '));
+    if (me.json.user && me.json.user.isAdmin) {
+      const adm = document.createElement('a');
+      adm.href = '/admin';
+      adm.textContent = '🛠 Admin';
+      el('top-user').appendChild(adm);
+      el('top-user').appendChild(document.createTextNode(' · '));
+    }
     const lo = document.createElement('a');
     lo.href = '/auth/logout';
     lo.textContent = 'Logout';
@@ -232,14 +239,25 @@
   }
 
   async function localAuth(kind) {
+    const body = { username: el('u').value, password: el('p').value };
+    if (kind === 'register' && el('invite').style.display !== 'none') body.invite = el('invite').value;
     const r = await api('/api/auth/' + kind, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username: el('u').value, password: el('p').value }),
+      body: JSON.stringify(body),
     });
     if (r.json && r.json.ok) { location.reload(); return; }
     el('msg').textContent = 'Fehler: ' + ((r.json && r.json.error) || r.status);
   }
+
+  // Login-Seite: Einladungsfeld nur anzeigen, wenn Registrierung auf "invite only" steht
+  (async () => {
+    const meta = await api('/api/auth/meta');
+    if (meta.json && meta.json.ok && meta.json.localEnabled && meta.json.registrationOpen === false) {
+      el('invite').style.display = '';
+      el('invite-hint').style.display = '';
+    }
+  })();
 
   el('btn-register').addEventListener('click', () => localAuth('register'));
   el('btn-login').addEventListener('click', () => localAuth('login'));

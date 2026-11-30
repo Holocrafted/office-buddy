@@ -19,6 +19,7 @@ if (!process.env.DATABASE_URL) {
 process.env.AUTH_MODE = 'local';
 process.env.SESSION_SECRET = 'integration-test-session-secret';
 process.env.DEVICE_TOKEN_SECRET = 'integration-test-device-secret';
+process.env.ADMIN_USERNAMES = 'itest_admin'; // ENV-basierter Admin für die Admin-Tests
 
 const { start } = require('../server/index.js');
 
@@ -59,6 +60,7 @@ function client() {
 
 let web;
 let anon;
+let admin;
 let deviceTokenValue;
 let syncUpdatedAt;
 
@@ -274,14 +276,100 @@ test('GET /api/sync nach Widerruf → 401 revoked', async () => {
   assertEq(r.status, 401, 'status');
 });
 
+/* ---------- Admin-Panel + Einladungsmodell ---------- */
+
+test('admin: itest_admin (ENV ADMIN_USERNAMES) registrieren + login → /api/me isAdmin=true', async () => {
+  let r = await anon('/api/auth/register', { method: 'POST', body: { username: 'itest_admin', password: 'admin-passwort-123' } });
+  assertEq(r.status, 200, 'register admin ' + JSON.stringify(r.json));
+  r = await admin('/api/auth/login', { method: 'POST', body: { username: 'itest_admin', password: 'admin-passwort-123' } });
+  assertEq(r.status, 200, 'login admin');
+  r = await admin('/api/me');
+  assert(r.json.user && r.json.user.isAdmin === true, 'isAdmin true via ENV');
+});
+
+test('admin: /api/admin/overview ohne Session → 401, als normaler User → 403, als Admin → 200 (registrationOpen default true)', async () => {
+  let r = await anon('/api/admin/overview');
+  assertEq(r.status, 401, 'anon 401');
+  r = await web('/api/admin/overview'); // web = itest_user (kein Admin)
+  assertEq(r.status, 403, 'normaler User 403');
+  r = await admin('/api/admin/overview');
+  assertEq(r.status, 200, 'admin 200');
+  assert(r.json.ok === true && r.json.registrationOpen === true, 'registrationOpen default true');
+  assert(r.json.users >= 2, 'mindestens 2 User gezählt');
+});
+
+test('admin: settings registrationOpen=false → /api/auth/meta closed, register ohne Invite → 403', async () => {
+  let r = await admin('/api/admin/settings', { method: 'POST', body: { registrationOpen: false } });
+  assertEq(r.status, 200, 'settings save');
+  assert(r.json.registrationOpen === false, 'registrationOpen false');
+  r = await anon('/api/auth/meta');
+  assert(r.json.ok && r.json.registrationOpen === false, 'meta meldet closed');
+  r = await anon('/api/auth/register', { method: 'POST', body: { username: 'itest_noinvite', password: 'passwort-123' } });
+  assertEq(r.status, 403, 'register ohne Invite → 403');
+  assertEq(r.json.error, 'registration disabled — invitation required', 'Fehlertext');
+});
+
+test('admin: Einladung erstellen → Code registriert genau max_uses-mal (case-insensitive)', async () => {
+  let r = await admin('/api/admin/invitations', { method: 'POST', body: { ttlHours: 1, maxUses: 1 } });
+  assertEq(r.status, 200, 'invite create ' + JSON.stringify(r.json));
+  const code = r.json.code;
+  assert(/^OB-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(code), 'Code-Format OB-XXXX-XXXX-XXXX, war: ' + code);
+  r = await anon('/api/auth/register', { method: 'POST', body: { username: 'itest_invited', password: 'passwort-123', invite: code.toLowerCase() } });
+  assertEq(r.status, 200, 'register mit Invite (lowercase) ok');
+  r = await anon('/api/auth/register', { method: 'POST', body: { username: 'itest_invited2', password: 'passwort-123', invite: code } });
+  assertEq(r.status, 403, 'derselbe Code nach 1x aufgebraucht → 403');
+});
+
+test('admin: Einladung widerrufen → Code abgelehnt; Liste zeigt revoked', async () => {
+  let r = await admin('/api/admin/invitations', { method: 'POST', body: { maxUses: 5 } }); // ohne TTL = unbegrenzt
+  assertEq(r.status, 200);
+  const code = r.json.code;
+  const id = r.json.id;
+  r = await admin('/api/admin/invitations/' + id + '/revoke', { method: 'POST' });
+  assertEq(r.status, 200, 'revoke ok');
+  r = await anon('/api/auth/register', { method: 'POST', body: { username: 'itest_revoked', password: 'passwort-123', invite: code } });
+  assertEq(r.status, 403, 'widerrufener Code → 403');
+  r = await admin('/api/admin/invitations');
+  assert(r.json.invitations.some((i) => i.id === id && i.revoked === true), 'Liste zeigt revoked=true');
+  assert(r.json.invitations.every((i) => i.code === undefined), 'Liste enthält niemals den Klartext-Code');
+});
+
+test('admin: settings zurück auf open → register ohne Invite wieder ok', async () => {
+  let r = await admin('/api/admin/settings', { method: 'POST', body: { registrationOpen: true } });
+  assertEq(r.status, 200);
+  r = await anon('/api/auth/register', { method: 'POST', body: { username: 'itest_open', password: 'passwort-123' } });
+  assertEq(r.status, 200, 'wieder offen ohne Invite');
+});
+
+test('admin: users list + toggle-admin + delete (nicht sich selbst)', async () => {
+  let r = await admin('/api/admin/users');
+  assertEq(r.status, 200);
+  const users = r.json.users;
+  assert(users.some((u) => u.username === 'itest_user'), 'itest_user in der Liste');
+  const target = users.find((u) => u.username === 'itest_open');
+  assert(target, 'itest_open gefunden');
+  r = await admin('/api/admin/users/' + target.id + '/toggle-admin', { method: 'POST', body: { isAdmin: true } });
+  assertEq(r.status, 200, 'toggle-admin ok');
+  r = await admin('/api/admin/users/' + target.id, { method: 'DELETE' });
+  assertEq(r.status, 200, 'delete ok');
+  r = await admin('/api/admin/users');
+  assert(!r.json.users.some((u) => u.id === target.id), 'User ist weg');
+  const me = await admin('/api/me');
+  r = await admin('/api/admin/users/' + me.json.user.id + '/toggle-admin', { method: 'POST', body: { isAdmin: false } });
+  assertEq(r.status, 400, 'eigenen Admin-Flag ändern → 400');
+  r = await admin('/api/admin/users/' + me.json.user.id, { method: 'DELETE' });
+  assertEq(r.status, 400, 'sich selbst löschen → 400');
+});
+
 (async () => {
   const started = await start({ port: 0, databaseUrl: process.env.DATABASE_URL });
   const server = started.server;
   const db = started.db;
-  await db.query('TRUNCATE pairing_tokens, device_tokens, sync_state, users RESTART IDENTITY CASCADE');
+  await db.query('TRUNCATE pairing_tokens, device_tokens, sync_state, users, invitations, settings RESTART IDENTITY CASCADE');
   base = 'http://127.0.0.1:' + server.address().port;
   web = client();
   anon = client();
+  admin = client();
 
   let passed = 0;
   const failures = [];

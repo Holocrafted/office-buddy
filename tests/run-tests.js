@@ -504,12 +504,27 @@ test('calendar: addManual/removeManual + upcoming (Horizon, laufende Events) + t
 test('ui: alle Extension-Seiten (ui/*.html) haben viewport + theme-color (Mobile/Popup)', () => {
   const dir = path.join(__dirname, '..', 'extension', 'ui');
   const pages = fs.readdirSync(dir).filter((f) => f.endsWith('.html'));
-  assert(pages.length >= 7, 'mindestens 7 UI-Seiten, gefunden: ' + pages.join(','));
+  assert(pages.length >= 6, 'mindestens 6 UI-Seiten, gefunden: ' + pages.join(','));
+  assert(pages.indexOf('sprites.html') === -1, 'sprites.html wurde ins Admin-Panel verschoben (server/web/admin/sprites.html)');
   for (const f of pages) {
     const html = fs.readFileSync(path.join(dir, f), 'utf8');
     assert(/<meta name="viewport" content="width=device-width/.test(html), f + ': viewport-Meta fehlt');
     assert(/<meta name="theme-color"/.test(html), f + ': theme-color fehlt');
   }
+});
+
+test('ui: Admin-Panel (server/web/admin.html, admin/sprites.html) hat viewport + theme-color', () => {
+  const web = path.join(__dirname, '..', 'server', 'web');
+  for (const f of ['admin.html', path.join('admin', 'sprites.html')]) {
+    const html = fs.readFileSync(path.join(web, f), 'utf8');
+    assert(/<meta name="viewport" content="width=device-width/.test(html), f + ': viewport-Meta fehlt');
+    assert(/<meta name="theme-color"/.test(html), f + ': theme-color fehlt');
+  }
+  const adminJs = fs.readFileSync(path.join(web, 'admin.js'), 'utf8');
+  assert(adminJs.indexOf('/api/admin/overview') !== -1, 'admin.js spricht /api/admin/overview an');
+  assert(adminJs.indexOf('/api/admin/invitations') !== -1, 'admin.js verwaltet Einladungen');
+  const adminHtml = fs.readFileSync(path.join(web, 'admin.html'), 'utf8');
+  assert(adminHtml.indexOf('/admin/sprites.html') !== -1, 'admin.html einbettet die Sprite-Debug-Seite');
 });
 
 test('ui: Web-Dashboard (server/web) ist PWA/mobile-ready (viewport, manifest, sw, icons)', () => {

@@ -9,10 +9,15 @@ const pairing = require('../server/lib/pairing.js');
 const deviceToken = require('../server/lib/deviceToken.js');
 const password = require('../server/lib/password.js');
 const species = require('../server/lib/species.js');
+const invitations = require('../server/lib/invitations.js');
+const settings = require('../server/lib/settings.js');
 
 const tests = [];
 function test(name, fn) { tests.push({ name, fn }); }
 function assert(cond, msg) { if (!cond) throw new Error(msg); }
+function assertEq(actual, expected, msg) {
+  if (actual !== expected) throw new Error(msg + ' (expected ' + JSON.stringify(expected) + ', got ' + JSON.stringify(actual) + ')');
+}
 
 /* ---------- whitelist ---------- */
 
@@ -112,6 +117,59 @@ test('species: validateCompanionProfile — valide ok, sonst abgelehnt', () => {
   assert(species.validateCompanionProfile({ name: 'X', speciesId: 'egal', color: '#5fd35f' }).ok === false, 'unbekannte Spezies abgelehnt');
   assert(species.validateCompanionProfile({ name: 'X', speciesId: 'schleim', color: '#ff0000' }).ok === false, 'unbekannte Farbe abgelehnt');
   assert(species.validateCompanionProfile(null).ok === false, 'null abgelehnt');
+});
+
+/* ---------- invitations (Einladungsmodell) ---------- */
+
+test('invitations: Code-Format OB-XXXX-XXXX-XXXX, normalize case-/leerzeichen-/bindestrich-tolerant, Hash stabil', () => {
+  const c = invitations.generateCode();
+  assert(invitations.CODE_RE.test(invitations.normalizeCode(c)), 'generierter Code normalisiert valide: ' + c);
+  assertEq(invitations.normalizeCode(' ob-' + c.slice(3).toLowerCase().replace(/-/g, ' ') + ' '), invitations.normalizeCode(c), 'normalize tolerant');
+  assertEq(invitations.hashCode(c), invitations.hashCode(c.toLowerCase()), 'Hash case-insensitive');
+  assert(invitations.hashCode(c) !== invitations.hashCode(invitations.generateCode()), 'verschiedene Codes -> verschiedene Hashes');
+  assert(!invitations.CODE_RE.test(invitations.normalizeCode('OB-123')), 'zu kurzer Code invalid');
+  assert(!invitations.CODE_RE.test(invitations.normalizeCode('XX-ABCD-EFGH-IJKL')), 'falsches Präfix invalid');
+});
+
+test('invitations: createInvitation — TTL/maxUses, isUsable (revoked/abgelaufen/aufgebraucht)', () => {
+  const now = 5_000_000;
+  const inv = invitations.createInvitation(now, { ttlMs: 3600 * 1000, maxUses: 2 });
+  assertEq(inv.maxUses, 2, 'maxUses');
+  assertEq(inv.expiresAt, now + 3600 * 1000, 'expiresAt = now + ttl');
+  const unlimited = invitations.createInvitation(now, { ttlMs: null, maxUses: 0 });
+  assertEq(unlimited.expiresAt, null, 'ttl null -> unbegrenzt');
+  assertEq(unlimited.maxUses, 1, 'maxUses mindestens 1');
+  const rec = { expires_at: inv.expiresAt, max_uses: inv.maxUses, used_count: 0, revoked: 0 };
+  assert(invitations.isUsable(rec, now), 'frisch usable');
+  assert(invitations.isUsable(rec, now + 3600 * 1000 - 1), 'gerade noch vor Ablauf usable');
+  assert(!invitations.isUsable(rec, now + 3600 * 1000 + 1), 'nach Ablauf nicht usable');
+  assert(!invitations.isUsable(Object.assign({}, rec, { revoked: 1 }), now), 'revoked nicht usable');
+  assert(!invitations.isUsable(Object.assign({}, rec, { used_count: 2 }), now), 'aufgebraucht nicht usable');
+  assert(invitations.isUsable(Object.assign({}, rec, { used_count: 1 }), now), 'noch 1 von 2 -> usable');
+  assert(!invitations.isUsable(null, now), 'kein Record -> nicht usable');
+  assert(!invitations.isUsable({ expires_at: null, max_uses: 1, used_count: 0, revoked: 0 }, now) === false, 'unbegrenzt usable');
+});
+
+/* ---------- settings (registration_open) ---------- */
+
+test('settings: registration_open Default true, "false" sperrt, ENV-Seed REGISTRATION_OPEN', () => {
+  assert(settings.isRegistrationOpen(null) === true, 'null -> Default offen');
+  assert(settings.isRegistrationOpen(undefined) === true, 'undefined -> Default offen');
+  assert(settings.isRegistrationOpen('true') === true, '"true" offen');
+  assert(settings.isRegistrationOpen('false') === false, '"false" -> invite only');
+  assertEq(settings.normalizeRegistrationOpen(true), 'true', 'normalize true');
+  assertEq(settings.normalizeRegistrationOpen(false), 'false', 'normalize false');
+  const old = process.env.REGISTRATION_OPEN;
+  try {
+    delete process.env.REGISTRATION_OPEN;
+    assertEq(settings.envSeed(), null, 'ohne ENV kein Seed');
+    process.env.REGISTRATION_OPEN = 'false';
+    assertEq(settings.envSeed(), 'false', 'ENV false -> Seed false');
+    process.env.REGISTRATION_OPEN = '1';
+    assertEq(settings.envSeed(), 'true', 'ENV nicht-false -> true');
+  } finally {
+    if (old === undefined) delete process.env.REGISTRATION_OPEN; else process.env.REGISTRATION_OPEN = old;
+  }
 });
 
 /* ---------- Runner ---------- */
