@@ -51,6 +51,32 @@ const SCHEMA = `
     used_count INTEGER NOT NULL DEFAULT 0,
     revoked INTEGER NOT NULL DEFAULT 0
   );
+  -- Social (v0.4.0): Freundschaften (kanonisch a<b), Nachrichten, Companion-Besuche
+  CREATE TABLE IF NOT EXISTS friendships (
+    id SERIAL PRIMARY KEY,
+    user_a INTEGER NOT NULL REFERENCES users(id),
+    user_b INTEGER NOT NULL REFERENCES users(id),
+    status TEXT NOT NULL DEFAULT 'pending',   -- pending | accepted
+    requested_by INTEGER NOT NULL REFERENCES users(id),
+    created_at BIGINT NOT NULL,
+    updated_at BIGINT NOT NULL,
+    UNIQUE (user_a, user_b)
+  );
+  CREATE TABLE IF NOT EXISTS messages (
+    id SERIAL PRIMARY KEY,
+    from_user INTEGER NOT NULL REFERENCES users(id),
+    to_user INTEGER NOT NULL REFERENCES users(id),
+    body TEXT NOT NULL,
+    created_at BIGINT NOT NULL,
+    read_at BIGINT
+  );
+  CREATE INDEX IF NOT EXISTS messages_pair_idx ON messages (from_user, to_user);
+  CREATE TABLE IF NOT EXISTS visits (
+    id SERIAL PRIMARY KEY,
+    visitor INTEGER NOT NULL REFERENCES users(id),
+    owner INTEGER NOT NULL REFERENCES users(id),
+    created_at BIGINT NOT NULL
+  );
 `;
 
 async function openDb(connectionString) {

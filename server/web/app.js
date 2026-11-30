@@ -237,6 +237,11 @@
     b.textContent = who;
     el('top-user').appendChild(b);
     el('top-user').appendChild(document.createTextNode(' · '));
+    const soc = document.createElement('a');
+    soc.href = '/social';
+    soc.textContent = '👥 Sozial';
+    el('top-user').appendChild(soc);
+    el('top-user').appendChild(document.createTextNode(' · '));
     if (me.json.user && me.json.user.isAdmin) {
       const adm = document.createElement('a');
       adm.href = '/admin';

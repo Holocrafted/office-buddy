@@ -22,6 +22,13 @@
  *   GET/POST /api/admin/invitations | POST /api/admin/invitations/:id/revoke
  *   Register: POST /api/auth/register { username, password, invite? } — bei
  *   registration_open=false ist ein gueltiger Einladungscode Pflicht (invite only).
+ *   Social (Session; Nachrichten/Besuche nur zwischen accepted friends):
+ *   GET  /api/social/friends | GET /api/social/requests | POST /api/social/requests { username }
+ *   POST /api/social/requests/:id/accept | /decline | DELETE /api/social/friends/:userId
+ *   GET  /api/social/leaderboard?scope=global|friends | GET /api/social/inbox
+ *   GET  /api/social/messages?with=<userId> | POST /api/social/messages { toUserId, body }
+ *   POST /api/social/visit/:userId | GET /api/social/visits
+ *   Veröffentlicht werden nur whitelisted Companion-Felder (name/speciesId/color/level/xp/stats/mood).
  */
 'use strict';
 
@@ -38,6 +45,7 @@ const password = require('./lib/password');
 const species = require('./lib/species');
 const invitations = require('./lib/invitations');
 const settingsLib = require('./lib/settings');
+const social = require('./lib/social');
 
 const PORT = Number(process.env.APP_PORT || 3000);
 const BASE_URL = process.env.APP_BASE_URL || 'http://localhost:3000';
@@ -404,6 +412,7 @@ const requireAdmin = wrap(async (req, res, next) => {
 });
 
 app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'web', 'admin.html')));
+app.get('/social', (req, res) => res.sendFile(path.join(__dirname, 'web', 'social.html')));
 
 app.get('/api/admin/overview', requireAdmin, wrap(async (req, res) => {
   const now = Date.now();
@@ -529,6 +538,230 @@ app.post('/api/admin/invitations/:id/revoke', requireAdmin, wrap(async (req, res
   const r = await db.query('UPDATE invitations SET revoked = 1 WHERE id = $1', [Number(req.params.id)]);
   if (r.rowCount === 0) return res.status(404).json({ ok: false, error: 'invitation not found' });
   res.json({ ok: true });
+}));
+
+/* ---------- Social: Freunde, Nachrichten, Besuche, Bestenliste (Session) ---------- */
+
+async function publicUser(userId) {
+  const r = await db.query('SELECT id, local_username, display_name FROM users WHERE id = $1', [userId]);
+  if (r.rows.length === 0) return null;
+  return { userId: r.rows[0].id, username: r.rows[0].local_username, displayName: r.rows[0].display_name };
+}
+
+// Companion-Profil eines Users — nur whitelisted Keys werden veröffentlicht.
+async function getCompanionOf(userId) {
+  const row = await db.query('SELECT data FROM sync_state WHERE user_id = $1', [userId]);
+  if (row.rows.length === 0) return null;
+  return whitelist.filterSyncPayload(JSON.parse(row.rows[0].data));
+}
+
+async function friendIdsOf(userId) {
+  const rows = await db.query(
+    "SELECT user_a, user_b FROM friendships WHERE status = 'accepted' AND (user_a = $1 OR user_b = $1)",
+    [userId]
+  );
+  return rows.rows.map((r) => social.otherUser(r, userId));
+}
+
+async function areFriends(a, b) {
+  const [x, y] = social.pair(a, b);
+  const row = await db.query('SELECT status FROM friendships WHERE user_a = $1 AND user_b = $2', [x, y]);
+  return row.rows.length > 0 && row.rows[0].status === 'accepted';
+}
+
+app.get('/api/social/friends', requireSession, wrap(async (req, res) => {
+  const me = req.session.userId;
+  const friends = [];
+  for (const id of await friendIdsOf(me)) {
+    const u = await publicUser(id);
+    if (u) friends.push(Object.assign(u, { companion: await getCompanionOf(id) }));
+  }
+  res.json({ ok: true, friends });
+}));
+
+app.get('/api/social/requests', requireSession, wrap(async (req, res) => {
+  const me = req.session.userId;
+  const rows = await db.query(
+    'SELECT id, user_a, user_b, requested_by, created_at FROM friendships WHERE status = $1 ORDER BY created_at ASC',
+    ['pending']
+  );
+  const requests = [];
+  for (const r of rows.rows) {
+    if (!social.isPendingIncoming(r, me)) continue;
+    const from = await publicUser(r.requested_by);
+    if (from) requests.push({ id: r.id, from, createdAt: Number(r.created_at) });
+  }
+  res.json({ ok: true, requests });
+}));
+
+app.post('/api/social/requests', requireSession, wrap(async (req, res) => {
+  const me = req.session.userId;
+  const name = String(req.body.username || '').trim();
+  if (!name) return res.status(400).json({ ok: false, error: 'username required' });
+  const t = await db.query(
+    'SELECT id FROM users WHERE lower(local_username) = lower($1) OR lower(display_name) = lower($1)',
+    [name]
+  );
+  if (t.rows.length === 0) return res.status(404).json({ ok: false, error: 'user not found' });
+  const other = Number(t.rows[0].id);
+  if (other === me) return res.status(400).json({ ok: false, error: 'cannot befriend yourself' });
+  const [a, b] = social.pair(me, other);
+  const existing = await db.query('SELECT id, status, requested_by FROM friendships WHERE user_a = $1 AND user_b = $2', [a, b]);
+  if (existing.rows.length > 0) {
+    const row = existing.rows[0];
+    if (row.status === 'accepted') return res.status(409).json({ ok: false, error: 'already friends' });
+    if (Number(row.requested_by) === other) {
+      // Gegenanfrage existiert bereits -> direkt akzeptieren
+      await db.query("UPDATE friendships SET status = 'accepted', updated_at = $1 WHERE id = $2", [Date.now(), row.id]);
+      return res.json({ ok: true, accepted: true });
+    }
+    return res.status(409).json({ ok: false, error: 'request already pending' });
+  }
+  const now = Date.now();
+  await db.query(
+    'INSERT INTO friendships (user_a, user_b, status, requested_by, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6)',
+    [a, b, 'pending', me, now, now]
+  );
+  res.json({ ok: true, pending: true });
+}));
+
+app.post('/api/social/requests/:id/accept', requireSession, wrap(async (req, res) => {
+  const me = req.session.userId;
+  const row = await db.query('SELECT id, user_a, user_b, status, requested_by FROM friendships WHERE id = $1', [Number(req.params.id)]);
+  if (row.rows.length === 0) return res.status(404).json({ ok: false, error: 'request not found' });
+  const r = row.rows[0];
+  const [a, b] = social.pair(r.user_a, r.user_b);
+  const involvesMe = a === me || b === me;
+  if (!involvesMe || r.status !== 'pending' || Number(r.requested_by) === me) {
+    return res.status(403).json({ ok: false, error: 'not an incoming request' });
+  }
+  await db.query("UPDATE friendships SET status = 'accepted', updated_at = $1 WHERE id = $2", [Date.now(), r.id]);
+  res.json({ ok: true });
+}));
+
+app.post('/api/social/requests/:id/decline', requireSession, wrap(async (req, res) => {
+  const me = req.session.userId;
+  const row = await db.query('SELECT id, user_a, user_b, status FROM friendships WHERE id = $1', [Number(req.params.id)]);
+  if (row.rows.length === 0) return res.status(404).json({ ok: false, error: 'request not found' });
+  const r = row.rows[0];
+  const [a, b] = social.pair(r.user_a, r.user_b);
+  if ((a !== me && b !== me) || r.status !== 'pending') return res.status(403).json({ ok: false, error: 'not your request' });
+  await db.query('DELETE FROM friendships WHERE id = $1', [r.id]);
+  res.json({ ok: true });
+}));
+
+app.delete('/api/social/friends/:userId', requireSession, wrap(async (req, res) => {
+  const me = req.session.userId;
+  const other = Number(req.params.userId);
+  const [a, b] = social.pair(me, other);
+  const r = await db.query("DELETE FROM friendships WHERE user_a = $1 AND user_b = $2 AND status = 'accepted'", [a, b]);
+  if (r.rowCount === 0) return res.status(404).json({ ok: false, error: 'friendship not found' });
+  res.json({ ok: true });
+}));
+
+// Bestenliste meldet nur Statistiken (HANDOVER): level/xp + Companion-Identität, sortiert nach XP.
+app.get('/api/social/leaderboard', requireSession, wrap(async (req, res) => {
+  const me = req.session.userId;
+  const scope = req.query.scope === 'friends' ? 'friends' : 'global';
+  let rows;
+  if (scope === 'friends') {
+    const ids = await friendIdsOf(me);
+    ids.push(me);
+    rows = await db.query(
+      'SELECT u.id, u.local_username, u.display_name, s.data FROM sync_state s JOIN users u ON u.id = s.user_id WHERE s.user_id = ANY($1)',
+      [ids]
+    );
+  } else {
+    rows = await db.query('SELECT u.id, u.local_username, u.display_name, s.data FROM sync_state s JOIN users u ON u.id = s.user_id');
+  }
+  const entries = rows.rows.map((r) => {
+    const c = whitelist.filterSyncPayload(JSON.parse(r.data));
+    return {
+      userId: r.id,
+      displayName: r.display_name || r.local_username,
+      name: c.name || null,
+      speciesId: c.speciesId || null,
+      color: c.color || null,
+      level: c.level || 1,
+      xp: c.xp || 0,
+      mood: c.mood || null,
+    };
+  });
+  res.json({ ok: true, scope, leaderboard: social.leaderboard(entries, req.query.limit) });
+}));
+
+app.get('/api/social/inbox', requireSession, wrap(async (req, res) => {
+  const me = req.session.userId;
+  const rows = await db.query(
+    'SELECT id, from_user, to_user, body, created_at, read_at FROM messages WHERE from_user = $1 OR to_user = $1 ORDER BY created_at ASC',
+    [me]
+  );
+  const conversations = [];
+  for (const c of social.inbox(rows.rows, me)) {
+    const partner = await publicUser(c.partnerId);
+    conversations.push({
+      partner,
+      lastBody: c.last.body,
+      lastAt: Number(c.last.created_at),
+      unread: c.unread,
+      fromMe: Number(c.last.from_user) === me,
+    });
+  }
+  res.json({ ok: true, conversations });
+}));
+
+// Gespräch mit einem Freund; markiert empfangene Nachrichten als gelesen.
+app.get('/api/social/messages', requireSession, wrap(async (req, res) => {
+  const me = req.session.userId;
+  const withId = Number(req.query.with);
+  if (!Number.isInteger(withId)) return res.status(400).json({ ok: false, error: 'with (userId) required' });
+  if (!(await areFriends(me, withId))) return res.status(403).json({ ok: false, error: 'not friends' });
+  const rows = await db.query(
+    'SELECT id, from_user, to_user, body, created_at, read_at FROM messages WHERE (from_user = $1 AND to_user = $2) OR (from_user = $2 AND to_user = $1) ORDER BY created_at ASC',
+    [me, withId]
+  );
+  const marked = await db.query('UPDATE messages SET read_at = $1 WHERE to_user = $2 AND from_user = $3 AND read_at IS NULL', [Date.now(), me, withId]);
+  res.json({
+    ok: true,
+    markedRead: marked.rowCount,
+    messages: rows.rows.map((m) => ({ id: m.id, from: m.from_user, to: m.to_user, body: m.body, at: Number(m.created_at), read: m.read_at !== null })),
+  });
+}));
+
+// Nachricht an einen accepted friend (serverseitig gespeichert, max 2000 Zeichen).
+app.post('/api/social/messages', requireSession, wrap(async (req, res) => {
+  const me = req.session.userId;
+  const to = Number(req.body.toUserId);
+  if (!Number.isInteger(to)) return res.status(400).json({ ok: false, error: 'toUserId required' });
+  if (!(await areFriends(me, to))) return res.status(403).json({ ok: false, error: 'not friends' });
+  const v = social.validateMessage(req.body.body);
+  if (!v.ok) return res.status(400).json({ ok: false, error: v.error });
+  const now = Date.now();
+  const ins = await db.query('INSERT INTO messages (from_user, to_user, body, created_at) VALUES ($1, $2, $3, $4) RETURNING id', [me, to, v.value, now]);
+  res.json({ ok: true, id: ins.rows[0].id, at: now });
+}));
+
+// Companion eines Freunds besuchen: Besuch protokollieren + Profil zurückgeben.
+app.post('/api/social/visit/:userId', requireSession, wrap(async (req, res) => {
+  const me = req.session.userId;
+  const owner = Number(req.params.userId);
+  if (!Number.isInteger(owner)) return res.status(400).json({ ok: false, error: 'invalid userId' });
+  if (owner === me) return res.status(400).json({ ok: false, error: 'cannot visit yourself' });
+  if (!(await areFriends(me, owner))) return res.status(403).json({ ok: false, error: 'not friends' });
+  await db.query('INSERT INTO visits (visitor, owner, created_at) VALUES ($1, $2, $3)', [me, owner, Date.now()]);
+  res.json({ ok: true, visited: await publicUser(owner), companion: await getCompanionOf(owner) });
+}));
+
+// Wer hat meinen Companion besucht?
+app.get('/api/social/visits', requireSession, wrap(async (req, res) => {
+  const me = req.session.userId;
+  const rows = await db.query('SELECT visitor, owner, created_at FROM visits WHERE owner = $1', [me]);
+  const visitors = [];
+  for (const s of social.visitStats(rows.rows, me)) {
+    const user = await publicUser(s.userId);
+    visitors.push(Object.assign({ user }, { count: s.count, lastAt: s.lastAt }));
+  }
+  res.json({ ok: true, visitors });
 }));
 
 app.use((err, req, res, next) => {

@@ -353,6 +353,115 @@ test('admin: settings zurück auf open → register ohne Invite wieder ok', asyn
   assertEq(r.status, 200, 'wieder offen ohne Invite');
 });
 
+/* ---------- Social: Freunde, Nachrichten, Besuche, Bestenliste ---------- */
+
+let socialUserId;   // itest_user (web)
+let socialAdminId;  // itest_admin (admin)
+let socialRequestId;
+
+test('social: Freundschaftsanfrage — unbekannt → 404, selbst → 400', async () => {
+  let r = await web('/api/social/requests', { method: 'POST', body: { username: 'gibt-es-nicht' } });
+  assertEq(r.status, 404, 'unbekannt 404');
+  r = await web('/api/social/requests', { method: 'POST', body: { username: 'itest_user' } });
+  assertEq(r.status, 400, 'selbst 400');
+});
+
+test('social: Anfrage web→admin → pending; doppelt → 409; admin sieht incoming request', async () => {
+  const me = await web('/api/me');
+  socialUserId = me.json.user.id;
+  const adm = await admin('/api/me');
+  socialAdminId = adm.json.user.id;
+  let r = await web('/api/social/requests', { method: 'POST', body: { username: 'itest_admin' } });
+  assertEq(r.status, 200, 'anfrage ok ' + JSON.stringify(r.json));
+  assert(r.json.pending === true, 'pending');
+  r = await web('/api/social/requests', { method: 'POST', body: { username: 'itest_admin' } });
+  assertEq(r.status, 409, 'doppelt 409');
+  r = await admin('/api/social/requests');
+  assertEq(r.status, 200, 'requests list');
+  const req = r.json.requests.find((q) => q.from.userId === socialUserId);
+  assert(req, 'incoming request von itest_user sichtbar');
+  socialRequestId = req.id;
+});
+
+test('social: vor Freundschaft — Nachricht → 403, Besuch → 403', async () => {
+  let r = await web('/api/social/messages', { method: 'POST', body: { toUserId: socialAdminId, body: 'hi' } });
+  assertEq(r.status, 403, 'nicht-freund nachricht 403');
+  r = await web('/api/social/visit/' + socialAdminId, { method: 'POST' });
+  assertEq(r.status, 403, 'nicht-freund besuch 403');
+});
+
+test('social: admin nimmt an → beide friends list; gegenseitige Anfrage auto-accept', async () => {
+  let r = await admin('/api/social/requests/' + socialRequestId + '/accept', { method: 'POST' });
+  assertEq(r.status, 200, 'accept ok');
+  r = await web('/api/social/friends');
+  assert(r.json.friends.some((f) => f.userId === socialAdminId), 'web sieht admin als freund');
+  r = await admin('/api/social/friends');
+  assert(r.json.friends.some((f) => f.userId === socialUserId), 'admin sieht user als freund');
+  // Gegenanfrage: admin anfragt web (pending existiert bereits accepted) -> 409 already friends
+  r = await admin('/api/social/requests', { method: 'POST', body: { username: 'itest_user' } });
+  assertEq(r.status, 409, 'bereits freunde → 409');
+});
+
+test('social: Nachricht friend→friend; inbox unread; GET messages markiert gelesen', async () => {
+  let r = await web('/api/social/messages', { method: 'POST', body: { toUserId: socialAdminId, body: 'Hallo Admin! 👋' } });
+  assertEq(r.status, 200, 'senden ok');
+  assert(r.json.id > 0, 'id');
+  r = await web('/api/social/messages', { method: 'POST', body: { toUserId: socialAdminId, body: '   ' } });
+  assertEq(r.status, 400, 'leere nachricht 400');
+  r = await admin('/api/social/inbox');
+  const conv = r.json.conversations.find((c) => c.partner && c.partner.userId === socialUserId);
+  assert(conv, 'admin hat konversation mit user');
+  assertEq(conv.unread, 1, 'unread=1');
+  assertEq(conv.lastBody, 'Hallo Admin! 👋', 'lastBody');
+  r = await admin('/api/social/messages?with=' + socialUserId);
+  assertEq(r.status, 200, 'lesen ok');
+  assertEq(r.json.messages.length, 1, '1 nachricht');
+  assertEq(r.json.markedRead, 1, '1 als gelesen markiert');
+  r = await admin('/api/social/inbox');
+  assertEq(r.json.conversations.find((c) => c.partner && c.partner.userId === socialUserId).unread, 0, 'danach unread=0');
+  // messages ohne friend → 403
+  r = await admin('/api/social/messages?with=' + socialUserId + 'x');
+  assertEq(r.status, 400, 'ungültige with → 400');
+});
+
+test('social: leaderboard global + friends scope + limit', async () => {
+  let r = await web('/api/social/leaderboard?scope=global');
+  assertEq(r.status, 200, 'global 200');
+  assert(r.json.leaderboard.some((e) => e.userId === socialUserId), 'global enthält itest_user');
+  assert(r.json.leaderboard.every((e, i, a) => i === 0 || a[i - 1].rank === e.rank - 1), 'ranks lückenlos 1..n');
+  r = await admin('/api/social/leaderboard?scope=friends');
+  assert(r.json.leaderboard.some((e) => e.userId === socialUserId), 'friends-scope enthält freund');
+  r = await web('/api/social/leaderboard?limit=1');
+  assertEq(r.json.leaderboard.length, 1, 'limit=1');
+  // nur whitelisted Felder veröffentlicht — keine sensiblen Keys
+  const e0 = (await web('/api/social/leaderboard')).json.leaderboard[0];
+  assert(e0.burnText === undefined && e0.moodLog === undefined && e0.ics === undefined, 'keine sensiblen Keys in der Bestenliste');
+});
+
+test('social: Besuch nach Freundschaft → ok + Profil; admin sieht Besucher', async () => {
+  let r = await web('/api/social/visit/' + socialAdminId, { method: 'POST' });
+  assertEq(r.status, 200, 'besuch ok');
+  assert(r.json.visited && r.json.visited.userId === socialAdminId, 'visited profil');
+  assert('companion' in r.json, 'companion im profil (ggf. null)');
+  r = await admin('/api/social/visits');
+  const v = r.json.visitors.find((x) => x.user && x.user.userId === socialUserId);
+  assert(v, 'admin sieht besucher');
+  assertEq(v.count, 1, 'count=1');
+  r = await web('/api/social/visit/' + socialUserId, { method: 'POST' });
+  assertEq(r.status, 400, 'sich selbst besuchen → 400');
+});
+
+test('social: Freundschaft entfernen → danach Nachricht/Besuch → 403', async () => {
+  let r = await web('/api/social/friends/' + socialAdminId, { method: 'DELETE' });
+  assertEq(r.status, 200, 'delete ok');
+  r = await web('/api/social/friends');
+  assert(!r.json.friends.some((f) => f.userId === socialAdminId), 'nicht mehr in liste');
+  r = await web('/api/social/messages', { method: 'POST', body: { toUserId: socialAdminId, body: 'noch da?' } });
+  assertEq(r.status, 403, 'nach delete 403');
+  r = await web('/api/social/visit/' + socialAdminId, { method: 'POST' });
+  assertEq(r.status, 403, 'besuch nach delete 403');
+});
+
 test('admin: users list + toggle-admin + delete (nicht sich selbst)', async () => {
   let r = await admin('/api/admin/users');
   assertEq(r.status, 200);
@@ -377,7 +486,7 @@ test('admin: users list + toggle-admin + delete (nicht sich selbst)', async () =
   const started = await start({ port: 0, databaseUrl: process.env.DATABASE_URL });
   const server = started.server;
   const db = started.db;
-  await db.query('TRUNCATE pairing_tokens, device_tokens, sync_state, users, invitations, settings RESTART IDENTITY CASCADE');
+  await db.query('TRUNCATE pairing_tokens, device_tokens, sync_state, users, invitations, settings, friendships, messages, visits RESTART IDENTITY CASCADE');
   base = 'http://127.0.0.1:' + server.address().port;
   web = client();
   anon = client();
