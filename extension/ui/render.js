@@ -1,15 +1,17 @@
 /*
  * render.js — 8-Bit-Pixel-Rendering des Companions (UMD: Classic Script in der Extension UND Node für Tests).
- * Alle Sprites auf 32×32-Gitter. Palette: fill / outline / shade / secondary / blush / highlight / eye / mouth / glint / nose / heart.
- * - schleim: programmatisch (gerundetes Quadrat + Gesicht + Shading + Blush + Herzchen)
- * - fuchs / katze / eevee: Front-View-Chibi (grosser Kopf als Hauptmerkmal wie beim Schleim,
- *   kleine Körper-Andeutung) aus Basis-Formen (Ellipsen/Rechtecke/Dreiecke) komponiert mit
- *   automatischem Outline (SPRITE_DEFS); Detail-Layer (Ohren innen, Schnauze, Augen, Nase,
- *   Mund, Schnurrhaare, Fell-Details) wird danach aufgesetzt.
+ * Retro-Look v2: echte Pixel-Maps (32×32, eine String-Zeile pro Reihe) statt weicher Formen.
+ * Zeichen → Zelltyp:  o=outline  f=fill  s=shade  h=highlight  w=secondary(hell)  e=eye  g=glint
+ *                    b=blush  n=nose  k=Schnurrhaar(outline)  L/R=Füsschen (leg front/back, walk)
+ * Der Mund ('m') wird dynamisch je Mood gesetzt (smile ∪ / frown ∩ / flat), eat zeichnet einen
+ * offenen Mund (Kreis, kauen per Frame). Palette: fill / outline / shade / secondary / blush /
+ * highlight / eye / mouth / glint / nose / heart (siehe pixelPalette).
  * Animations-Zustände (anim): idle | happy | sleep | sit | eat | pet | walk
- *   sleep = Augen zu, sit = Squash-Transform beim Zeichnen, eat = offener Mund (Kauen per Frame),
- *   pet = Herzchen über dem Kopf + rote Backen, happy = Bob, walk = Bein-Offset pro Frame.
- * Mood biegt den Mund (happy ∪ / negativ ∩ / flat), Blinzeln alle ~12 s.
+ *   sleep = Augen zu, sit = Squash-Transform, pet = Herzchen über dem Kopf + rote Backen,
+ *   walk = Bein-Offset pro Frame, happy/pet = Bob.
+ * Spezies: schleim (klassischer Blob-Slime), fuchs (Kitsune: spitze Ohren, weisse Schnauze,
+ * weisse Schwanzspitze), eevee (grosser heller Ruff, lange Ohren mit dunklen Spitzen),
+ * katze (Dreiecksohren rosa innen, Schnurrhaare, rosa Nase, Stirnstreifen).
  */
 (function (root, factory) {
   const api = factory();
@@ -66,6 +68,7 @@
     return { kind: 'flat', width: 0.3, depth: 0 };
   }
 
+  // Schleim-Mund: breite Pixel-Linie x9..22, smile senkt die Mitte, frown hebt sie.
   function mouthPixels(kind) {
     const px = [];
     const x0 = 9, x1 = 22;
@@ -74,6 +77,23 @@
       if (kind === 'smile') px.push([x, 23 + Math.round(3.5 * Math.sin(Math.PI * t))]);
       else if (kind === 'frown') px.push([x, 26 - Math.round(3.5 * Math.sin(Math.PI * t))]);
       else px.push([x, 24]);
+    }
+    return px;
+  }
+
+  // Tier-Mund: kurze Pixel-Linie x13..18 an yEdge, smile senkt, frown hebt die Mitte.
+  const MOUTH_Y_EDGE = { fuchs: 21, katze: 21, eevee: 20 };
+  function animalMouthPixels(kind, yEdge) {
+    const px = [];
+    const x0 = 13, x1 = 18;
+    for (let x = x0; x <= x1; x++) {
+      const t = (x - x0) / (x1 - x0);
+      const bend = Math.round(1.5 * Math.sin(Math.PI * t));
+      let y;
+      if (kind === 'smile') y = yEdge + bend;
+      else if (kind === 'frown') y = yEdge + 2 - bend;
+      else y = yEdge + 1;
+      px.push([x, y]);
     }
     return px;
   }
@@ -99,277 +119,246 @@
       .filter((c) => c.x >= 0 && c.x < GRID && c.y >= 0 && c.y < GRID);
   }
 
-  /* ---------- Schleim (programmatisch) ---------- */
+  /* ---------- Pixel-Maps (32×32, Retro-Charaktere) ---------- */
 
-  const EYE_BOXES = [[9, 14], [19, 14]];
-  const EYE_PIXELS = [];
-  for (const [bx, by] of EYE_BOXES) {
-    for (let y = by; y < by + 4; y++) for (let x = bx; x < bx + 4; x++) EYE_PIXELS.push([x, y]);
+  const CHAR_TYPE = {
+    o: 'outline', f: 'fill', s: 'shade', h: 'highlight', w: 'secondary',
+    e: 'eye', g: 'glint', b: 'blush', n: 'nose', m: 'mouth', k: 'outline',
+    L: 'shade', R: 'shade',
+  };
+
+  const SPRITE_MAPS = {
+    schleim: [
+      "................................",
+      "................................",
+      "................................",
+      "................................",
+      "................................",
+      "................................",
+      "................................",
+      "...........hhoooooooo...........",
+      ".........hhffffffffffoo.........",
+      "........hhhffffffffffffo........",
+      ".......ohhffffffffffffffo.......",
+      "......offffffffffffffffffo......",
+      ".....offffffffffffffffffffo.....",
+      "....offffffffffffffffffffffo....",
+      "....offffgeeffffffffgeeffffo....",
+      "....offffeeeffffffffeeeffffo....",
+      "....offffeeeffffffffeeeffffo....",
+      "....offffeeeffffffffeeeffffo....",
+      "....offffffffffffffffffffffo....",
+      "....offffffffffffffffffffffo....",
+      "....ofbbffffffffffffffffbbfo....",
+      "....offffffffffffffffffffffo....",
+      "....offfffffffffffffffffffso....",
+      ".....osfffffffffffffffffffo.....",
+      "......offfffffffffffffffso......",
+      ".......osfffffffffffffffo.......",
+      "........ofsfffffffffffso........",
+      ".........oofsfsfsfsfsoo.........",
+      "...........oooooooooo...........",
+      "................................",
+      "................................",
+      "................................",
+    ],
+    fuchs: [
+      "................................",
+      "................................",
+      ".....ossssso........ossssso.....",
+      ".....ofsssfo........ofsssfo.....",
+      "......offfo..........offfo......",
+      "......owwwo..........owwwo......",
+      ".......wwwo..oossoo...wwwo......",
+      ".......wwhfoofffsffooowww.......",
+      ".......hhhhhfffffffffffwo.......",
+      "........hhhhfffffffffffo........",
+      ".......ofhffffffffffffffo.......",
+      "......offffffffffffffffffo......",
+      "......offfeeffffffffeefffo......",
+      "......offeeeeffffffeeeeffo......",
+      "......offegeeffffffegeeffo......",
+      ".....offfeeeeffffffeeeefffo.....",
+      "......offeeeeffffffeeeeffo......",
+      "......offfeeffffffffeefffo......",
+      "......bbfffffwnnnnwfffffbb......",
+      "......offffwwwwnnwwwwffffo......",
+      ".......offfwwwwwwwwwwfffo.......",
+      "........offwwwwwwwwwwffo........",
+      ".........ofwwwwwwwwwwfo.........",
+      "..........ssswwwwwwssssoooo.....",
+      ".............sssssssssssfffwww..",
+      "...........ssssssssssssfffwwwww.",
+      "..........offfffffffffffffwwwww.",
+      ".........offfffffffffffffffwww..",
+      ".........osfsfsfsfsfsfsffffoo...",
+      "..........osssssssssssooooo.....",
+      "..........LLoffffffoRR..........",
+      ".............oooooo.............",
+    ],
+    eevee: [
+      "................................",
+      "......ssssso.........ssssso.....",
+      "......ossso..........ossso......",
+      "......ofsfo..........ofsfo......",
+      "......offfo..........offfo......",
+      ".......ofo............ofo.......",
+      ".......ofo............ofo.......",
+      ".......ofo..oooooooo..ofo.......",
+      "........o.ooffffffffoo.o........",
+      "........hhhhffffffffffoo........",
+      ".......ohhhhfffffffffffwo.......",
+      "......owwffffffffffffffwwo......",
+      ".....owwffeeeffffffeeeffwwo.....",
+      "....owwwfegeeffffffgeeefwwwo....",
+      "....owwwfeeeeeffffeeeeefwwwo....",
+      "...owwwffeeeeffffffeeeeffwwwo...",
+      "...owwwwffeeeffffffeeeffwwwwo...",
+      "...owwwwffffffffffffffffwwwwo...",
+      "...owwwbbffffffnnffffffbbwwwo...",
+      "...owwwwwffffffffffffffwwwwwo...",
+      "...owwwwwffffffffffffffwwwwwo...",
+      "...owwwwwwffffffffffffwwwwwwo...",
+      "....owwwwwwwffffffffwwwwwwwo....",
+      "....owwwwwwwwwwwwwwwwwwwwwwo....",
+      ".....owwwwwwwwwwwwwwwwwwwwo.....",
+      "......owwwwwwffffffwwwwwso......",
+      ".......oswsffffffffffwswo.......",
+      "........osffffwwwwffffso........",
+      ".........offfwwwwwwfffo.........",
+      "..........offwwwwwwffo..........",
+      "...........LLfwwwwfRR...........",
+      ".............oooooo.............",
+    ],
+    katze: [
+      "................................",
+      "................................",
+      "................................",
+      "......ooooooo.......ooooooo.....",
+      "......offffo........offffo......",
+      "......obbbbo........obbbbo......",
+      ".......bbbb..soosos..bbbb.......",
+      ".......obhfooffffffoofbbo.......",
+      "........hhhhffffffffffbb........",
+      "........hhhhfffffffffffo........",
+      ".......ofhffffffffffffffo.......",
+      "......offffffffffffffffffo......",
+      "......offfeeffffffffeefffo......",
+      "......offeeeeffffffeeeeffo......",
+      "......offegeeffffffegeeffo......",
+      ".....offfeeeeffffffeeeefffo.....",
+      "......offeeeeffffffeeeeffo......",
+      "......offfeeffffffffeefffo......",
+      "......offffffwwwwwwffffffo......",
+      "..kkkkkfffffwwbbbbwwfffffkkkkk..",
+      ".......offfwwwwbbwwwwfffo.......",
+      "..kkkkk.offwwwwwwwwwwffo.kkkkk..",
+      ".........offwwwwwwwwffo.........",
+      "..........ssswwwwwwsss..........",
+      ".............ssssss.............",
+      "...........ssssssssss...........",
+      "..........offffffffffo..........",
+      ".........offffffffffffo.........",
+      ".........osfsfsfsfsfsfo.........",
+      "..........osssssssssso..........",
+      "..........LLoffffffoRR..........",
+      ".............oooooo.............",
+    ],
+  };
+
+  const SPRITE_DEFS = {};
+  for (const id of Object.keys(SPRITE_MAPS)) SPRITE_DEFS[id] = { map: SPRITE_MAPS[id] };
+
+  const MAP_CACHE = {};
+  function cloneCells(cells) {
+    return cells.map((c) => ({ x: c.x, y: c.y, type: c.type, leg: c.leg }));
   }
-  const GLINT_PIXELS = [[9, 14], [10, 14], [9, 15], [19, 14], [20, 14], [19, 15]];
-  const BLUSH_PIXELS = [[7, 20], [8, 20], [23, 20], [24, 20]];
-
-  function highlightPixels() {
-    const px = [];
-    const cx = 10, cy = 9, r = 3.2;
-    for (let y = 0; y < GRID; y++) {
-      for (let x = 0; x < GRID; x++) {
-        const dx = (x - cx) / r, dy = (y - cy) / (r * 0.6);
-        if (dx * dx + dy * dy <= 1) px.push([x, y]);
-      }
-    }
-    return px;
-  }
-  const HIGHLIGHT_PIXELS = highlightPixels();
-
-  function buildBodyCells() {
+  // Map → Zellen [{x,y,type,leg}]; L/R bekommen leg front/back (für walk).
+  function mapCells(speciesId) {
+    if (MAP_CACHE[speciesId]) return cloneCells(MAP_CACHE[speciesId]);
+    const map = SPRITE_MAPS[speciesId];
+    if (!map) return null;
     const cells = [];
-    const cx = 15.5, cy = 17.5, rx = 13.4, ry = 12.4;
-    const inside = (x, y) => {
-      const dx = (x - cx) / rx, dy = (y - cy) / ry;
-      return dx * dx + dy * dy <= 1;
-    };
     for (let y = 0; y < GRID; y++) {
+      const row = map[y] || '';
       for (let x = 0; x < GRID; x++) {
-        if (!inside(x, y)) continue;
-        const edge = !inside(x - 1, y) || !inside(x + 1, y) || !inside(x, y - 1) || !inside(x, y + 1);
-        const dy = (y - cy) / ry;
-        cells.push({ x, y, type: edge ? 'outline' : (dy > 0.55 ? 'shade' : 'fill') });
+        const ch = row.charAt(x);
+        const type = CHAR_TYPE[ch];
+        if (!type) continue;
+        cells.push({ x, y, type, leg: ch === 'L' ? 'front' : ch === 'R' ? 'back' : undefined });
       }
     }
-    return cells;
+    MAP_CACHE[speciesId] = cells;
+    return cloneCells(cells);
   }
-  const BODY_CELLS = buildBodyCells();
+
+  // Pixel-Liste auf Zellen anwenden (keyed, damit keine Doppel-Zellen entstehen).
+  function applyPixels(cells, pixels, type, force) {
+    const map = new Map();
+    for (const c of cells) map.set(c.x + ',' + c.y, c);
+    for (const p of pixels) {
+      const x = p[0], y = p[1];
+      if (x < 0 || x >= GRID || y < 0 || y >= GRID) continue;
+      const k = x + ',' + y;
+      const cur = map.get(k);
+      if (cur) {
+        if (force || cur.type === 'fill' || cur.type === 'secondary' || cur.type === 'shade') cur.type = type;
+      } else {
+        map.set(k, { x, y, type });
+      }
+    }
+    return Array.from(map.values());
+  }
+
+  function removeType(cells, type) {
+    return cells.filter((c) => c.type !== type);
+  }
 
   // slimeCells(mood, blink, anim, frame) — anim: sleep (Augen zu), eat (offener Mund/Kauen), pet (Herzchen + rote Backen)
   function slimeCells(mood, blink, anim, frame) {
-    const map = {};
-    for (const c of BODY_CELLS) map[c.x + ',' + c.y] = { x: c.x, y: c.y, type: c.type };
-    const set = (pixels, type, force) => {
-      for (const [x, y] of pixels) {
-        const k = x + ',' + y;
-        if (map[k] && (force || map[k].type === 'fill')) map[k] = { x, y, type };
-      }
-    };
-    set(HIGHLIGHT_PIXELS, 'highlight');
-    const closed = blink || anim === 'sleep';
-    if (closed) set(EYE_PIXELS, 'outline', true);
-    else {
-      set(EYE_PIXELS, 'eye');
-      set(GLINT_PIXELS, 'glint', true);
-    }
-    if (anim === 'eat' && Math.floor((frame || 0) / 4) % 2 === 0) {
-      set(mouthDisc(15.5, 24.5, 2.4), 'mouth', true);
+    const f = typeof frame === 'number' ? frame : 0;
+    let cells = mapCells('schleim') || [];
+    cells = removeType(cells, 'mouth');
+    if (anim === 'eat' && Math.floor(f / 4) % 2 === 0) {
+      cells = applyPixels(cells, mouthDisc(15.5, 24.5, 2.4), 'mouth', true);
     } else {
-      set(mouthPixels(mouthForMood(mood).kind), 'mouth');
+      cells = applyPixels(cells, mouthPixels(mouthForMood(mood).kind), 'mouth');
+    }
+    if (blink || anim === 'sleep') {
+      cells = cells.map((c) => (c.type === 'eye' ? { x: c.x, y: c.y, type: 'outline', leg: c.leg } : c));
     }
     if (anim === 'pet') {
-      set(BLUSH_PIXELS, 'heart', true);
-    } else {
-      set(BLUSH_PIXELS, 'blush');
+      cells = cells.map((c) => (c.type === 'blush' ? { x: c.x, y: c.y, type: 'heart', leg: c.leg } : c));
+      cells.push.apply(cells, heartCells(13, 0, f));
     }
-    const cells = Object.values(map);
-    if (anim === 'pet') cells.push.apply(cells, heartCells(13, 0, frame));
     return cells;
-  }
-
-  /* ---------- Tier-Sprites: Front-View-Chibi aus Formen komponiert ----------
-   * Basis-Formen: ellipse {shape:'ellipse',cx,cy,rx,ry,type} | rect {shape:'rect',x,y,w,h,type}
-   *               | tri {shape:'tri',cx,y,w,h,type} (Spitze oben)
-   * Reihenfolge in base ist die Mal-Reihenfolge (hinten zuerst). Danach automatischer
-   * Outline über die gesamte Silhouette; dann Detail-Layer (darf fill/shade/secondary
-   * übermalen und freie Zellen neu belegen, z. B. Schnurrhaare).
-   */
-  function paintShape(p, cb) {
-    if (p.shape === 'ellipse') {
-      for (let y = 0; y < GRID; y++) {
-        for (let x = 0; x < GRID; x++) {
-          const dx = (x - p.cx) / p.rx, dy = (y - p.cy) / p.ry;
-          if (dx * dx + dy * dy <= 1) cb(x, y);
-        }
-      }
-    } else if (p.shape === 'rect') {
-      for (let y = Math.round(p.y); y < p.y + p.h; y++) {
-        for (let x = Math.round(p.x); x < p.x + p.w; x++) cb(x, y);
-      }
-    } else if (p.shape === 'tri') {
-      for (let yy = 0; yy < p.h; yy++) {
-        const half = (p.w / 2) * (1 - yy / p.h);
-        for (let xx = Math.round(p.cx - half); xx <= Math.round(p.cx + half); xx++) {
-          cb(xx, Math.round(p.y + yy));
-        }
-      }
-    }
-  }
-
-  function composeCells(def) {
-    const map = {};
-    const set = (x, y, type, mode, leg) => {
-      if (x < 0 || x >= GRID || y < 0 || y >= GRID) return;
-      const k = x + ',' + y;
-      const cur = map[k];
-      if (mode === 'base' || !cur || ['fill', 'shade', 'secondary', 'eye'].indexOf(cur.type) !== -1) {
-        map[k] = { x, y, type, leg: leg || (cur && cur.leg) || undefined };
-      }
-    };
-    for (const p of def.base) paintShape(p, (x, y) => set(x, y, p.type, 'base', p.leg));
-    for (const k of Object.keys(map)) {
-      const c = map[k];
-      const edge = [[c.x - 1, c.y], [c.x + 1, c.y], [c.x, c.y - 1], [c.x, c.y + 1]].some(([x, y]) => !map[x + ',' + y]);
-      if (edge) map[k] = { x: c.x, y: c.y, type: 'outline', leg: c.leg };
-    }
-    for (const p of def.detail) paintShape(p, (x, y) => set(x, y, p.type, 'detail', p.leg));
-    return Object.values(map);
-  }
-
-  // Front-View-Chibi im Stil niedlicher Referenz-Sprites: ein grosser, runder Kopf
-  // (Hauptmerkmal, wie beim Schleim) fuellt das Bild, darunter eine kleine, runde
-  // Körper-Andeutung. Gemeinsame Teile (Kopf/Körper/Füsschen/Gesicht) als Konstanten,
-  // pro Spezies nur Ohren/Schnauze/Whisker/Ruff + Schwanzspitze verschieden.
-  const HEAD = { shape: 'ellipse', cx: 15.5, cy: 15.5, rx: 10.5, ry: 9.5, type: 'fill' };
-  const BODY = { shape: 'ellipse', cx: 15.5, cy: 28.2, rx: 6.5, ry: 3.8, type: 'fill' };
-  const FEET = [
-    { shape: 'rect', x: 10.5, y: 30, w: 3, h: 1.6, type: 'shade', leg: 'front' },
-    { shape: 'rect', x: 18.5, y: 30, w: 3, h: 1.6, type: 'shade', leg: 'back' },
-  ];
-  const EYES = [
-    { shape: 'ellipse', cx: 10.7, cy: 14.5, rx: 1.9, ry: 2.5, type: 'eye' },
-    { shape: 'ellipse', cx: 10, cy: 13.4, rx: 0.8, ry: 0.8, type: 'glint' },
-    { shape: 'ellipse', cx: 20.3, cy: 14.5, rx: 1.9, ry: 2.5, type: 'eye' },
-    { shape: 'ellipse', cx: 19.6, cy: 13.4, rx: 0.8, ry: 0.8, type: 'glint' },
-  ];
-  const CHIN_SHADE = { shape: 'ellipse', cx: 15.5, cy: 21.8, rx: 8.5, ry: 3.6, type: 'shade' };
-  const MUZZLE = { shape: 'ellipse', cx: 15.5, cy: 20.6, rx: 4.8, ry: 3.3, type: 'secondary' };
-  const NOSE = { shape: 'ellipse', cx: 15.5, cy: 18.7, rx: 1.1, ry: 0.8, type: 'nose' };
-  const BLUSH = [
-    { shape: 'ellipse', cx: 7.8, cy: 18.6, rx: 1.4, ry: 0.9, type: 'blush' },
-    { shape: 'ellipse', cx: 23.2, cy: 18.6, rx: 1.4, ry: 0.9, type: 'blush' },
-  ];
-  const HIGHLIGHT = { shape: 'ellipse', cx: 9.5, cy: 9, rx: 3, ry: 1.8, type: 'highlight' };
-  const BELLY = { shape: 'ellipse', cx: 15.5, cy: 29, rx: 4, ry: 2.2, type: 'secondary' };
-
-  const SPRITE_DEFS = {
-    fuchs: {
-      base: [
-        BODY,
-        HEAD,
-        { shape: 'tri', cx: 8, y: 2.5, w: 5.5, h: 7, type: 'fill' },              // spitze Ohren
-        { shape: 'tri', cx: 23, y: 2.5, w: 5.5, h: 7, type: 'fill' },
-        FEET[0], FEET[1],
-      ],
-      detail: [
-        { shape: 'tri', cx: 8, y: 4.5, w: 2.8, h: 3.8, type: 'secondary' },       // Ohren innen hell
-        { shape: 'tri', cx: 23, y: 4.5, w: 2.8, h: 3.8, type: 'secondary' },
-        CHIN_SHADE,                                                              // Rundungs-Shading am Kinn
-        MUZZLE,
-        BELLY,
-        EYES[0], EYES[1], EYES[2], EYES[3],
-        NOSE, BLUSH[0], BLUSH[1], HIGHLIGHT,
-      ],
-    },
-    katze: {
-      base: [
-        BODY,
-        HEAD,
-        { shape: 'tri', cx: 8.5, y: 3, w: 5, h: 6.5, type: 'fill' },              // Ohren
-        { shape: 'tri', cx: 22.5, y: 3, w: 5, h: 6.5, type: 'fill' },
-        FEET[0], FEET[1],
-      ],
-      detail: [
-        { shape: 'tri', cx: 8.5, y: 5, w: 2.4, h: 3.2, type: 'secondary' },       // Ohren innen hell
-        { shape: 'tri', cx: 22.5, y: 5, w: 2.4, h: 3.2, type: 'secondary' },
-        { shape: 'rect', x: 2.5, y: 19.3, w: 4, h: 0.8, type: 'outline' },        // Schnurrhaare
-        { shape: 'rect', x: 2.5, y: 21, w: 4, h: 0.8, type: 'outline' },
-        { shape: 'rect', x: 25.5, y: 19.3, w: 4, h: 0.8, type: 'outline' },
-        { shape: 'rect', x: 25.5, y: 21, w: 4, h: 0.8, type: 'outline' },
-        CHIN_SHADE,
-        { shape: 'ellipse', cx: 15.5, cy: 20.6, rx: 4.4, ry: 3, type: 'secondary' }, // helle Schnauze
-        BELLY,
-        EYES[0], EYES[1], EYES[2], EYES[3],
-        NOSE, BLUSH[0], BLUSH[1], HIGHLIGHT,
-      ],
-    },
-    eevee: {
-      base: [
-        { shape: 'ellipse', cx: 15.5, cy: 17, rx: 12.5, ry: 10.5, type: 'secondary' }, // grosser heller Ruff (Kragen)
-        BODY,
-        { shape: 'ellipse', cx: 15.5, cy: 15, rx: 8.5, ry: 8, type: 'fill' },      // Gesicht im Ruff
-        { shape: 'tri', cx: 8, y: 2, w: 4.5, h: 7, type: 'fill' },                 // lange Ohren
-        { shape: 'tri', cx: 23, y: 2, w: 4.5, h: 7, type: 'fill' },
-        FEET[0], FEET[1],
-      ],
-      detail: [
-        { shape: 'tri', cx: 8, y: 2, w: 4.5, h: 2.2, type: 'shade' },             // dunkle Ohrenspitzen
-        { shape: 'tri', cx: 23, y: 2, w: 4.5, h: 2.2, type: 'shade' },
-        { shape: 'ellipse', cx: 10.5, cy: 14, rx: 2.1, ry: 2.7, type: 'eye' },     // sehr grosse Augen
-        { shape: 'ellipse', cx: 9.7, cy: 12.9, rx: 0.9, ry: 0.9, type: 'glint' },
-        { shape: 'ellipse', cx: 20.5, cy: 14, rx: 2.1, ry: 2.7, type: 'eye' },
-        { shape: 'ellipse', cx: 19.7, cy: 12.9, rx: 0.9, ry: 0.9, type: 'glint' },
-        { shape: 'ellipse', cx: 15.5, cy: 20.5, rx: 6.5, ry: 2.8, type: 'shade' }, // Kinn-Shading
-        { shape: 'ellipse', cx: 15.5, cy: 18.2, rx: 0.9, ry: 0.7, type: 'nose' },
-        { shape: 'ellipse', cx: 8.3, cy: 17.6, rx: 1.3, ry: 0.9, type: 'blush' },
-        { shape: 'ellipse', cx: 22.7, cy: 17.6, rx: 1.3, ry: 0.9, type: 'blush' },
-        { shape: 'ellipse', cx: 15.5, cy: 28.5, rx: 4, ry: 2.5, type: 'secondary' }, // heller Bauch
-        { shape: 'ellipse', cx: 8, cy: 11.5, rx: 2.6, ry: 1.6, type: 'highlight' },  // Glanz im Ruff
-      ],
-    },
-  };
-
-  // Mund als eigene Pixel-Linie (biegt sich je Mood: smile ∪ / frown ∩ / flat).
-  // yEdge = Kante des Mundes; smile senkt die Mitte ab, frown hebt sie an.
-  const MOUTH_Y_EDGE = { fuchs: 21, katze: 21, eevee: 20 };
-  function animalMouthPixels(kind, yEdge) {
-    const px = [];
-    const x0 = 13, x1 = 18;
-    for (let x = x0; x <= x1; x++) {
-      const t = (x - x0) / (x1 - x0);
-      const bend = Math.round(1.5 * Math.sin(Math.PI * t));
-      let y;
-      if (kind === 'smile') y = yEdge + bend;
-      else if (kind === 'frown') y = yEdge + 2 - bend;
-      else y = yEdge + 1;
-      px.push([x, y]);
-    }
-    return px;
-  }
-
-  const SPRITE_CACHE = {};
-  function maskCells(speciesId) {
-    if (SPRITE_CACHE[speciesId]) return SPRITE_CACHE[speciesId].map((c) => ({ x: c.x, y: c.y, type: c.type, leg: c.leg }));
-    const def = SPRITE_DEFS[speciesId];
-    if (!def) return null;
-    const cells = composeCells(def);
-    SPRITE_CACHE[speciesId] = cells;
-    return cells.map((c) => ({ x: c.x, y: c.y, type: c.type, leg: c.leg }));
   }
 
   // Tier-Sprite-Zellen nach Mood/Animation.
   function spriteCells(speciesId, mood, blink, anim, frame) {
-    const cells = maskCells(speciesId);
-    if (!cells) return null;
     const f = typeof frame === 'number' ? frame : 0;
-    // Mund neu als Pixel setzen (alte Mund-Zellen entfernen — sie kamen frueher aus dem Detail-Layer)
-    for (let i = cells.length - 1; i >= 0; i--) if (cells[i].type === 'mouth') cells.splice(i, 1);
+    let cells = mapCells(speciesId);
+    if (!cells) return null;
+    cells = removeType(cells, 'mouth');
     if (anim === 'eat' && Math.floor(f / 4) % 2 === 0) {
-      // offener Mund (Kauen): Kreis statt Linie
-      for (const [x, y] of mouthDisc(15.5, 21.5, 2.2)) cells.push({ x, y, type: 'mouth' });
+      cells = applyPixels(cells, mouthDisc(15.5, 21.5, 2.2), 'mouth', true);
     } else {
-      for (const [x, y] of animalMouthPixels(mouthForMood(mood).kind, MOUTH_Y_EDGE[speciesId] || 21)) {
-        cells.push({ x, y, type: 'mouth' });
-      }
+      cells = applyPixels(cells, animalMouthPixels(mouthForMood(mood).kind, MOUTH_Y_EDGE[speciesId] || 21), 'mouth');
     }
-    if (blink || anim === 'sleep') for (const c of cells) if (c.type === 'eye') c.type = 'outline';
+    if (blink || anim === 'sleep') {
+      cells = cells.map((c) => (c.type === 'eye' ? { x: c.x, y: c.y, type: 'outline', leg: c.leg } : c));
+    }
     if (anim === 'pet') {
-      for (const c of cells) if (c.type === 'blush') c.type = 'heart';
+      cells = cells.map((c) => (c.type === 'blush' ? { x: c.x, y: c.y, type: 'heart', leg: c.leg } : c));
       cells.push.apply(cells, heartCells(13, 0, f));
     }
     if (anim === 'walk') {
       const step = [0, 1, 0, -1][Math.floor(f / 2) % 4];
-      for (const c of cells) {
-        if (!c.leg) continue;
+      cells = cells.map((c) => {
+        if (!c.leg) return c;
         const nx = c.x + (c.leg === 'front' ? step : -step);
-        c.x = Math.max(0, Math.min(GRID - 1, nx));
-      }
+        return { x: Math.max(0, Math.min(GRID - 1, nx)), y: c.y, type: c.type, leg: c.leg };
+      });
     }
     return cells;
   }
@@ -387,7 +376,7 @@
     }
   }
 
-  // sit: Sprite nach unten squashen (flacher) — im Chibi-Look "hingesetzt".
+  // sit: Sprite nach unten squashen (flacher) — im Retro-Look "hingesetzt".
   function squashCells(cells) {
     return cells.map((c) => ({
       x: c.x,
@@ -455,5 +444,5 @@
     return canvas;
   }
 
-  return { drawCompanion, mouthForMood, pixelPalette, slimeCells, spriteCells, SPRITE_DEFS, GRID, ANIMS, heartCells, squashCells };
+  return { drawCompanion, mouthForMood, pixelPalette, slimeCells, spriteCells, SPRITE_DEFS, SPRITE_MAPS, GRID, ANIMS, heartCells, squashCells };
 });

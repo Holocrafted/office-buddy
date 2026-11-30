@@ -178,6 +178,10 @@
   document.getElementById('open-burn').addEventListener('click', () => {
     chrome.tabs.create({ url: chrome.runtime.getURL('ui/burn.html') });
   });
+  document.getElementById('open-options').addEventListener('click', () => {
+    if (chrome.runtime.openOptionsPage) chrome.runtime.openOptionsPage();
+    else chrome.tabs.create({ url: chrome.runtime.getURL('ui/options.html') });
+  });
 
   refresh();
 })();
