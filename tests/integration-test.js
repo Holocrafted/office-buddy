@@ -138,7 +138,9 @@ test('POST /api/companion valide → ok, Defaults (Level 1, XP 0, Stats 100, moo
   assertEq(r.json.companion.name, 'WebBuddy', 'name');
   assertEq(r.json.companion.level, 1, 'level 1');
   assertEq(r.json.companion.xp, 0, 'xp 0');
-  assertEq(r.json.companion.stats.hydration, 100, 'stats default');
+  assertEq(r.json.companion.stats.hunger, 100, 'stats v2 default (hunger)');
+  assertEq(r.json.companion.stats.happiness, 100, 'stats v2 default (happiness)');
+  assert(r.json.companion.userStats && r.json.companion.userStats.hydration === 100, 'userStats default');
   assertEq(r.json.companion.mood, 'happy', 'mood happy');
 });
 
@@ -154,7 +156,7 @@ test('POST /api/companion erneut (Rename + Farbe) → Stats/Level bleiben erhalt
   assertEq(r.status, 200, 'status');
   assertEq(r.json.companion.name, 'WebBuddy2', 'neuer Name');
   assertEq(r.json.companion.color, '#4fc3f7', 'neue Farbe');
-  assertEq(r.json.companion.stats.hydration, 100, 'stats erhalten');
+  assertEq(r.json.companion.stats.hunger, 100, 'stats v2 erhalten');
   assertEq(r.json.companion.level, 1, 'level erhalten');
 });
 
@@ -215,7 +217,7 @@ test('GET /api/sync?since=0 (Device) → Web-Companion wird an die Extension gel
 });
 
 test('POST /api/sync Whitelist-Payload → ok', async () => {
-  const payload = { name: 'Momo', speciesId: 'fuchs', color: '#e8833a', level: 2, xp: 60, stats: { hydration: 80, focus: 90, energy: 70, happiness: 60 } };
+  const payload = { name: 'Momo', speciesId: 'fuchs', color: '#e8833a', level: 2, xp: 60, stats: { hunger: 80, happiness: 60 }, userStats: { hydration: 90, focus: 70 } };
   const r = await anon('/api/sync', { method: 'POST', body: payload, auth: deviceTokenValue });
   assertEq(r.status, 200, 'status ' + JSON.stringify(r.json));
   assert(r.json.ok === true && typeof r.json.updatedAt === 'number', 'ok + updatedAt');
@@ -234,6 +236,8 @@ test('GET /api/sync?since=0 → Daten zurück (changed:true)', async () => {
   assert(r.json.changed === true, 'changed');
   assertEq(r.json.data.name, 'Momo', 'name');
   assertEq(r.json.data.xp, 60, 'xp');
+  assertEq(r.json.data.stats.hunger, 80, 'stats v2 zurueck');
+  assertEq(r.json.data.userStats.hydration, 90, 'userStats zurueck');
 });
 
 test('GET /api/sync?since=<updatedAt> → changed:false', async () => {

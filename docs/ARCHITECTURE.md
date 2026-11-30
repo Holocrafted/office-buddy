@@ -39,6 +39,6 @@ DSGVO: beides self-hosted auf dem eigenen Server; Account-Löschung löscht alle
 
 ## Sync-API
 
-- `POST /api/sync` (Bearer Device-Token): serverseitige **Whitelist-Validierung** — nur `name, speciesId, color, level, xp, stats`; Rest wird mit 422 abgelehnt.
+- `POST /api/sync` (Bearer Device-Token): serverseitige **Whitelist-Validierung** — nur `name, speciesId, color, level, xp, stats, userStats`; Rest wird mit 422 abgelehnt.
 - `GET /api/sync?since=<ts>`: Delta via `updated_at`.
 - Phase 3: WebSocket/SSE für Arena-Live auf derselben App (Postgres als store + pg-notify möglich).

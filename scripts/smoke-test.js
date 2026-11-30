@@ -63,7 +63,7 @@ async function req(path, { method = 'GET', body, auth } = {}) {
   r = await req('/api/pairing/poll?token=' + token);
   check('zweite Poll → 410 (einmalige Lieferung)', r.status === 410, 'status ' + r.status);
 
-  const payload = { name: 'Momo', speciesId: 'fuchs', color: '#e8833a', level: 2, xp: 60, stats: { hydration: 80, focus: 90, energy: 70, happiness: 60 } };
+  const payload = { name: 'Momo', speciesId: 'fuchs', color: '#e8833a', level: 2, xp: 60, stats: { hunger: 80, happiness: 60 }, userStats: { hydration: 90, focus: 70 } };
   r = await req('/api/sync', { method: 'POST', body: payload, auth: deviceToken });
   check('POST /api/sync (Whitelist-Payload) → ok', r.status === 200 && r.json.ok === true, 'status ' + r.status);
   const updatedAt = r.json.updatedAt;

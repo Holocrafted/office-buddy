@@ -1,9 +1,13 @@
 {
   "manifest_version": 3,
   "name": "Office Buddy",
-  "version": "0.2.10",
+  "version": "0.3.0",
   "description": "Pixeliger Office-Companion im Tamagotchi-Stil (lokal-first).",
-  "permissions": ["storage", "alarms", "notifications"],
+  "permissions": [
+    "storage",
+    "alarms",
+    "notifications"
+  ],
   "background": {
     "scripts": [
       "lib/state.js",
@@ -13,20 +17,30 @@
       "lib/minigame.js",
       "lib/burn.js",
       "lib/sync.js",
+      "lib/calendar.js",
       "background.js"
     ]
   },
   "action": {
     "default_popup": "ui/popup.html",
     "default_title": "Office Buddy",
-    "default_icon": { "32": "ui/icon.png" }
+    "default_icon": {
+      "32": "ui/icon.png"
+    }
   },
-  "options_ui": { "page": "ui/options.html" },
-  "icons": { "32": "ui/icon.png" },
+  "options_ui": {
+    "page": "ui/options.html"
+  },
+  "icons": {
+    "32": "ui/icon.png"
+  },
   "browser_specific_settings": {
     "gecko": {
       "id": "office-buddy@holocrafted.local",
       "strict_min_version": "115.0"
     }
-  }
+  },
+  "host_permissions": [
+    "https://*/*"
+  ]
 }

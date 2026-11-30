@@ -1,11 +1,11 @@
 /*
- * whitelist.js — serverseitige Sync-Whitelist (Phase 2).
- * Erlaubt NUR: name, speciesId, color, level, xp, stats.
+ * whitelist.js — serverseitige Sync-Whitelist.
+ * Erlaubt NUR: name, speciesId, color, level, xp, stats, userStats.
  * Nie gesendet: ICS-Kalender, Burn-Texte, Reminder-Settings, Mood-Log.
  */
 'use strict';
 
-const SYNC_WHITELIST = ['name', 'speciesId', 'color', 'level', 'xp', 'stats'];
+const SYNC_WHITELIST = ['name', 'speciesId', 'color', 'level', 'xp', 'stats', 'userStats'];
 
 function filterSyncPayload(obj) {
   const out = {};

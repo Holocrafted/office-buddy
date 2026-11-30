@@ -9,7 +9,7 @@
 })(typeof self !== 'undefined' ? self : globalThis, function () {
   'use strict';
 
-  const SYNC_WHITELIST = ['name', 'speciesId', 'color', 'level', 'xp', 'stats'];
+  const SYNC_WHITELIST = ['name', 'speciesId', 'color', 'level', 'xp', 'stats', 'userStats'];
 
   // Nur whitelistete Keys verlassen das Gerät.
   function buildSyncPayload(companion) {
@@ -33,7 +33,7 @@
         color: data.color,
         xp: 0,
         level: 1,
-        stats: { hydration: 100, focus: 100, energy: 100, happiness: 100 },
+        stats: { hunger: 100, happiness: 100 },
         mood: 'happy',
         createdAt: t,
         updatedAt: t,

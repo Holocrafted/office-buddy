@@ -10,7 +10,7 @@
 })(typeof self !== 'undefined' ? self : globalThis, function () {
   'use strict';
 
-  const KEYS = { companion: 'companion', settings: 'settings', moodLog: 'moodLog' };
+  const KEYS = { companion: 'companion', settings: 'settings', moodLog: 'moodLog', userStats: 'userStats', calendar: 'calendar' };
 
   const memory = {};
   const hasChrome = typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local;

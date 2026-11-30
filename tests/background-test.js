@@ -22,7 +22,7 @@ function assertEq(a, b, msg) {
   if (a !== b) throw new Error('Assertion failed: ' + msg + ' (expected ' + JSON.stringify(b) + ', got ' + JSON.stringify(a) + ')');
 }
 
-const LIBS = ['lib/state.js', 'lib/species.js', 'lib/storage.js', 'lib/reminders.js', 'lib/minigame.js', 'lib/burn.js', 'lib/sync.js'];
+const LIBS = ['lib/state.js', 'lib/species.js', 'lib/storage.js', 'lib/reminders.js', 'lib/minigame.js', 'lib/burn.js', 'lib/sync.js', 'lib/calendar.js'];
 
 function makeSandbox(opts) {
   const firefox = !!(opts && opts.firefox); // Firefox-Event-Page: KEIN importScripts, Libs via manifest.background.scripts
@@ -35,6 +35,8 @@ function makeSandbox(opts) {
     __tabs: [],
     __listeners: listeners,
     __storage: storageData,
+    __alarms: [],
+    __notifications: [],
     chrome: {
       runtime: {
         onMessage: { addListener: (f) => listeners.message.push(f) },
@@ -42,8 +44,8 @@ function makeSandbox(opts) {
         getURL: (p) => 'chrome-extension://x/' + p,
         lastError: null,
       },
-      alarms: { create: () => {}, onAlarm: { addListener: (f) => listeners.alarm.push(f) } },
-      notifications: { create: () => {}, onClicked: { addListener: () => {} } },
+      alarms: { create: (name, opts) => (sandbox.__alarms.push({ name, opts })), onAlarm: { addListener: (f) => listeners.alarm.push(f) } },
+      notifications: { create: (id, opts) => sandbox.__notifications.push({ id, opts }), onClicked: { addListener: () => {} } },
       action: { openPopup: () => {} },
       tabs: { create: (o) => sandbox.__tabs.push(o.url) },
       storage: {
@@ -84,11 +86,17 @@ test('background: Listener registriert (message/installed/alarm)', () => {
   assertEq(sb.__listeners.alarm.length, 1, 'onAlarm');
 });
 
-test('background: getState ohne Companion -> null, kein Fehler', async () => {
+test('background: getState ohne Companion -> null, kein Fehler; mit Companion -> inkl. anim + userStats', async () => {
   const sb = makeSandbox();
   const res = await sb.send({ type: 'getState' });
   assertEq(res.ok, true, 'ok');
   assertEq(res.companion, null, 'companion null');
+  assert(res.userStats && res.userStats.hydration === 100, 'userStats Default angelegt');
+  await sb.send({ type: 'create', name: 'G', speciesId: 'schleim', color: '#5fd35f' });
+  const res2 = await sb.send({ type: 'getState' });
+  assertEq(typeof res2.companion.anim, 'string', 'companion.anim vorhanden: ' + res2.companion.anim);
+  assert(['idle', 'happy', 'sleep', 'sit'].indexOf(res2.companion.anim) !== -1, 'anim ist ein Basis-Zustand');
+  assertEq(res2.userStats.focus, 100, 'userStats in getState');
 });
 
 test('background: create schleim -> validiert Spezies + Farbe, speichert', async () => {
@@ -105,38 +113,131 @@ test('background: create schleim -> validiert Spezies + Farbe, speichert', async
   assertEq(st.companion.name, 'Glibber', 'persistiert');
 });
 
-test('background: care drink/break/pet aendern Stats + XP', async () => {
+test('background: care-Routing — feed/pet (Companion, canCare full/cooldown), drink/break (User-Stats)', async () => {
   const sb = makeSandbox();
   await sb.send({ type: 'create', name: 'G', speciesId: 'schleim', color: '#3ecf8e' });
-  await sb.send({ type: 'care', action: 'drink' });
+  // hunger startet bei 100 -> feed blockiert (full)
+  const full = await sb.send({ type: 'care', action: 'feed' });
+  assertEq(full.ok, false, 'feed bei vollem Hunger blockiert');
+  assertEq(full.reason, 'full', 'Grund full');
+  // Hunger senken (direkt im Storage) -> feed ok, Companion-Stat + XP + anim
+  sb.__storage.companion.stats.hunger = 50;
+  const feed = await sb.send({ type: 'care', action: 'feed' });
+  assertEq(feed.ok, true, 'feed ok');
+  assertEq(feed.anim, 'eat', 'Antwort enthält Care-Anim');
   let st = await sb.send({ type: 'getState' });
-  assertEq(st.companion.xp, 10, 'drink +10 XP');
-  assertEq(st.companion.stats.hydration, 100, 'hydration clamp 100');
+  assertEq(st.companion.stats.hunger, 80, 'feed +30');
+  assertEq(st.companion.xp, 10, 'feed +10 XP');
+  // pet zweimal schnell -> zweites Mal Cooldown
+  sb.__storage.companion.stats.happiness = 50;
+  const pet1 = await sb.send({ type: 'care', action: 'pet' });
+  assertEq(pet1.ok, true, 'pet ok');
+  const pet2 = await sb.send({ type: 'care', action: 'pet' });
+  assertEq(pet2.ok, false, 'pet sofort wieder -> Cooldown');
+  assertEq(pet2.reason, 'cooldown', 'Grund cooldown');
+  assert(pet2.retryAt > Date.now(), 'retryAt in der Zukunft');
+  // drink/break wirken auf User-Stats, geben Companion XP
+  sb.__storage.userStats = { hydration: 40, focus: 40, updatedAt: 1 };
+  const drink = await sb.send({ type: 'care', action: 'drink' });
+  assertEq(drink.ok, true, 'drink ok');
+  assertEq(drink.userStats.hydration, 70, 'drink +30 auf User-Stat');
+  st = await sb.send({ type: 'getState' });
+  assertEq(st.userStats.hydration, 70, 'userStats persistiert');
+  assertEq(st.companion.xp, 20, 'drink +5 XP auf Companion (10 feed + 5 pet + 5 drink)');
+  assertEq(st.companion.stats.hunger, 80, 'Companion-Stats unberührt von drink');
   const bad = await sb.send({ type: 'care', action: 'kuscheln' });
   assertEq(bad.ok, false, 'unbekannte Care-Aktion -> Fehler (kein Crash)');
 });
 
-test('background: minigameResult vergibt XP, recordMood loggt', async () => {
+test('background: minigameResult vergibt XP (+10% wenn Companion happy), recordMood loggt', async () => {
   const sb = makeSandbox();
   await sb.send({ type: 'create', name: 'G', speciesId: 'schleim', color: '#4fc3f7' });
+  // mood happy (Default) -> Bonus: round(42 * 1.1) = 46
   const mg = await sb.send({ type: 'minigameResult', roundScores: [800, 900, 700, 850, 950] });
   assertEq(mg.ok, true, 'minigame ok');
-  assertEq(mg.result.xp, 42, 'XP 42');
-  const st = await sb.send({ type: 'getState' });
-  assertEq(st.companion.xp, 42, 'XP uebernommen');
+  assertEq(mg.result.xp, 46, 'XP 42 + 10% happy-Bonus = 46');
+  let st = await sb.send({ type: 'getState' });
+  assertEq(st.companion.xp, 46, 'XP uebernommen');
+  // mood nicht happy -> kein Bonus
+  sb.__storage.companion.mood = 'hungry';
+  const mg2 = await sb.send({ type: 'minigameResult', roundScores: [800, 900, 700, 850, 950] });
+  assertEq(mg2.result.xp, 42, 'ohne happy kein Bonus');
   const rm = await sb.send({ type: 'recordMood', mood: 'stressed' });
   assertEq(rm.ok, true, 'recordMood ok');
   assertEq(rm.moodLogLength, 1, 'moodLog Laenge 1');
 });
 
-test('background: care-tick-Alarm senkt Stats (Decay)', async () => {
+test('background: care-tick-Alarm senkt Companion-Stats UND User-Stats (Decay)', async () => {
   const sb = makeSandbox();
   await sb.send({ type: 'create', name: 'G', speciesId: 'schleim', color: '#b388ff' });
   sb.fireAlarm('care-tick');
   await sb.sleep(300);
   const st = await sb.send({ type: 'getState' });
-  assertEq(st.companion.stats.hydration, 92, 'hydration 100-8');
+  assertEq(st.companion.stats.hunger, 95, 'hunger 100-5');
   assertEq(st.companion.stats.happiness, 97, 'happiness 100-3');
+  assertEq(st.userStats.hydration, 94, 'userStats.hydration 100-6');
+  assertEq(st.userStats.focus, 96, 'userStats.focus 100-4');
+});
+
+test('background: onInstalled legt care-tick (5min) + calendar-check (15min) Alarme an', async () => {
+  const sb = makeSandbox();
+  sb.fireInstalled('install');
+  await sb.sleep(50);
+  assert(sb.__alarms.some((a) => a.name === 'care-tick' && a.opts.periodInMinutes === 5), 'care-tick 5min');
+  assert(sb.__alarms.some((a) => a.name === 'calendar-check' && a.opts.periodInMinutes === 15), 'calendar-check 15min');
+});
+
+test('background: calendar-check lädt ICS-URL (remote) und benachrichtigt baldige Termine einmalig', async () => {
+  const sb = makeSandbox();
+  const now = Date.now();
+  const soonStart = new Date(now + 10 * 60000);
+  const pad = (n) => ('0' + n).slice(-2);
+  const icsDate = (d) => d.getUTCFullYear() + pad(d.getUTCMonth() + 1) + pad(d.getUTCDate()) + 'T' + pad(d.getUTCHours()) + pad(d.getUTCMinutes()) + pad(d.getUTCSeconds()) + 'Z';
+  const ics = [
+    'BEGIN:VCALENDAR',
+    'BEGIN:VEVENT',
+    'UID:cal-1@test',
+    'SUMMARY:Team-Meeting',
+    'DTSTART:' + icsDate(soonStart),
+    'DTEND:' + icsDate(new Date(soonStart.getTime() + 1800000)),
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+  sb.fetch = async (url) => {
+    if (String(url).indexOf('calendar.example') !== -1) {
+      return { ok: true, status: 200, text: async () => ics, json: async () => ({}) };
+    }
+    return { ok: true, status: 200, json: async () => ({ ok: true, changed: false }) };
+  };
+  sb.__storage.settings = { serverUrl: 'https://ob.example.com', calendarIcsUrl: 'https://calendar.example/cal.ics' };
+  sb.fireAlarm('calendar-check');
+  await sb.sleep(200);
+  const cal = sb.__storage.calendar;
+  assert(cal && cal.remote.length === 1, 'remote-Event aus ICS geladen');
+  assertEq(cal.remote[0].summary, 'Team-Meeting', 'ICS-Event geparst');
+  assert(cal.notified['cal-1@test'], 'Benachrichtigung als notified markiert');
+  assertEq(sb.__notifications.length, 1, 'eine Notification');
+  assert(sb.__notifications[0].opts.title.indexOf('Team-Meeting') !== -1, 'Titel enthält Termin');
+  // zweiter Lauf: keine Doppel-Notification
+  sb.fireAlarm('calendar-check');
+  await sb.sleep(200);
+  assertEq(sb.__notifications.length, 1, 'keine erneute Notification für dasselbe Event');
+});
+
+test('background: calendar-check ohne ICS-URL -> keine Fehler, manuelle Termine benachrichtigen', async () => {
+  const sb = makeSandbox();
+  const now = Date.now();
+  sb.__storage.calendar = {
+    manual: [{ uid: 'm1', summary: 'Mittagessen', start: now + 5 * 60000, end: null, source: 'manual' }],
+    imported: [], remote: [], notified: {},
+  };
+  let called = 0;
+  sb.fetch = async () => { called++; return { ok: true, status: 200, json: async () => ({ ok: true, changed: false }) }; };
+  sb.fireAlarm('calendar-check');
+  await sb.sleep(200);
+  assertEq(sb.__notifications.length, 1, 'manueller Termin benachrichtigt');
+  assert(sb.__notifications[0].opts.title.indexOf('Mittagessen') !== -1, 'Titel');
+  assert(sb.__storage.calendar.notified.m1, 'notified markiert');
 });
 
 test('background: onInstalled ohne serverUrl oeffnet KEIN Tab (kein https://<server>/...)', async () => {
@@ -174,7 +275,7 @@ test('background: Pairing — Poll liefert Device-JWT, wird gespeichert, Compani
     if (String(url).indexOf('/api/pairing/poll') !== -1) {
       return { ok: true, status: 200, json: async () => ({ ok: true, deviceToken: 'jwt.abc.def' }) };
     }
-    return { ok: true, status: 200, json: async () => ({ ok: true, changed: true, updatedAt: 222, data: { name: 'WebBuddy', speciesId: 'katze', color: '#9aa3b8', level: 3, xp: 150, stats: { hydration: 80, focus: 90, energy: 70, happiness: 60 } } }) };
+    return { ok: true, status: 200, json: async () => ({ ok: true, changed: true, updatedAt: 222, data: { name: 'WebBuddy', speciesId: 'katze', color: '#9aa3b8', level: 3, xp: 150, stats: { hunger: 80, happiness: 60 }, userStats: { hydration: 50, focus: 40 } } }) };
   };
   sb.__storage.settings = { serverUrl: 'https://ob.example.com', pairingPollMs: 1, pairingMaxAttempts: 5 };
   sb.fireInstalled('install');
@@ -185,6 +286,10 @@ test('background: Pairing — Poll liefert Device-JWT, wird gespeichert, Compani
   const st = await sb.send({ type: 'getState' });
   assert(st.companion && st.companion.name === 'WebBuddy', 'Web-Companion nach Pairing adoptiert: ' + JSON.stringify(st.companion && st.companion.name));
   assertEq(st.companion.speciesId, 'katze', 'speciesId übernommen');
+  assertEq(st.companion.stats.hunger, 80, 'Stats v2 uebernommen');
+  assertEq(st.companion.userStats, undefined, 'userStats nicht am Companion kleben');
+  assertEq(st.userStats.hydration, 50, 'userStats im eigenen Storage-Key');
+  assertEq(st.userStats.focus, 40, 'userStats.focus');
 });
 
 test('background: Sync — care triggert Push (Bearer + Whitelist-Body), wenn gepairt', async () => {
@@ -204,7 +309,9 @@ test('background: Sync — care triggert Push (Bearer + Whitelist-Body), wenn ge
   assertEq(post.opts.headers.Authorization, 'Bearer tok', 'Bearer-Token');
   const body = JSON.parse(post.opts.body);
   assertEq(body.speciesId, 'schleim', 'speciesId im Body');
-  assert(body.mood === undefined && body.createdAt === undefined, 'nur whitelisted Keys im Body');
+  assertEq(body.stats.hunger, 100, 'Stats v2 im Body');
+  assert(body.userStats && body.userStats.hydration === 100, 'userStats im Body (Whitelist-Key)');
+  assert(body.mood === undefined && body.createdAt === undefined && body.calendar === undefined, 'nur whitelisted Keys im Body');
 });
 
 test('background: Sync — care-tick pullt und adoptiert Web-Companion (GET since=)', async () => {
@@ -213,7 +320,7 @@ test('background: Sync — care-tick pullt und adoptiert Web-Companion (GET sinc
   sb.fetch = async (url, opts) => {
     calls.push(String(url));
     if (!opts || !opts.method) {
-      return { ok: true, status: 200, json: async () => ({ ok: true, changed: true, updatedAt: 222, data: { name: 'WebBuddy', speciesId: 'fuchs', color: '#e8833a', level: 2, xp: 60, stats: { hydration: 80, focus: 90, energy: 70, happiness: 60 } } }) };
+      return { ok: true, status: 200, json: async () => ({ ok: true, changed: true, updatedAt: 222, data: { name: 'WebBuddy', speciesId: 'fuchs', color: '#e8833a', level: 2, xp: 60, stats: { hunger: 80, happiness: 60 }, userStats: { hydration: 70, focus: 60 } } }) };
     }
     return { ok: true, status: 200, json: async () => ({ ok: true, updatedAt: 222 }) };
   };
@@ -223,6 +330,8 @@ test('background: Sync — care-tick pullt und adoptiert Web-Companion (GET sinc
   const st = await sb.send({ type: 'getState' });
   assert(st.companion && st.companion.name === 'WebBuddy', 'adoptiert: ' + JSON.stringify(st.companion && st.companion.name));
   assertEq(st.companion.speciesId, 'fuchs', 'speciesId');
+  assertEq(st.companion.stats.hunger, 80, 'Stats v2 vom Server');
+  assertEq(st.userStats.hydration, 70, 'userStats vom Server in eigenen Key');
   assert(calls.some((u) => u.indexOf('/api/sync?since=') !== -1), 'GET mit since-Param');
 });
 

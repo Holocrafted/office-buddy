@@ -98,6 +98,32 @@ select, input[type="text"] {
 .swatch { width: 28px; height: 28px; border-radius: 4px; cursor: pointer; border: 2px solid #10131c; image-rendering: pixelated; }
 .swatch.selected { border-color: var(--text); box-shadow: 0 0 0 2px var(--accent); }
 
+/* Icon-Stats (füllen sich mit dem Level, statt Balken) */
+.stat-icons { display: flex; gap: 10px; justify-content: center; margin: 6px 0; }
+.stat-cell { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.stat-label { font-size: 10px; color: var(--muted); font-family: "Courier New", ui-monospace, monospace; }
+.ficon { position: relative; display: inline-block; font-size: 22px; line-height: 1; }
+.ficon-base { filter: grayscale(1) opacity(0.3); }
+.ficon-fill { position: absolute; left: 0; top: 0; }
+.ficon-val { position: absolute; right: -14px; top: 6px; font-size: 9px; color: var(--muted); font-family: "Courier New", ui-monospace, monospace; }
+
+.hint { font-size: 10px; color: var(--muted); text-align: center; margin: 6px 0 0; }
+#carrot { cursor: grab; font-size: 16px; }
+canvas#buddy.drop-target { outline: 3px dashed var(--accent); outline-offset: 2px; }
+
+.cal-row { font-size: 11px; color: var(--text); padding: 2px 0; font-family: "Courier New", ui-monospace, monospace; }
+#care-msg { min-height: 14px; font-size: 11px; color: #e0aa66; text-align: center; margin: 6px 0 0; }
+
+/* Kalender-Seite */
+.cal-item { display: flex; justify-content: space-between; align-items: center; gap: 6px; padding: 6px 8px; background: var(--panel); border-radius: 6px; margin: 4px 0; font-size: 12px; }
+.cal-item .cal-time { color: var(--muted); font-family: "Courier New", ui-monospace, monospace; white-space: nowrap; }
+.cal-item button { flex: 0 0 auto; min-width: 0; padding: 2px 8px; font-size: 11px; }
+input[type="datetime-local"] {
+  width: 100%; padding: 8px; margin: 4px 0;
+  background: var(--panel); color: var(--text); border: none; border-radius: 6px;
+  color-scheme: dark;
+}
+
 /* Dev-Seite ui/sprites.html */
 .sprite-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 .sprite-cell { text-align: center; }

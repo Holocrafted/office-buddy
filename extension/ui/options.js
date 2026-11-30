@@ -5,11 +5,13 @@
   /* global OfficeBuddyStorage, OfficeBuddyApi */
 
   const input = document.getElementById('server-url');
+  const icsInput = document.getElementById('calendar-ics-url');
   const msg = document.getElementById('msg');
   const status = document.getElementById('sync-status');
 
   OfficeBuddyStorage.get(OfficeBuddyStorage.KEYS.settings).then((settings) => {
     if (settings && settings.serverUrl) input.value = settings.serverUrl;
+    if (settings && settings.calendarIcsUrl) icsInput.value = settings.calendarIcsUrl;
   });
 
   async function refreshStatus() {
@@ -47,7 +49,13 @@
     }
     const settings = (await OfficeBuddyStorage.get(OfficeBuddyStorage.KEYS.settings)) || {};
     settings.serverUrl = serverUrl || undefined;
+    const icsUrl = icsInput.value.trim().replace(/\/+$/, '');
+    if (icsUrl && !/^https:\/\/.+/.test(icsUrl)) {
+      msg.textContent = 'ICS-URL bitte als https://-URL angeben.';
+      return;
+    }
+    settings.calendarIcsUrl = icsUrl || undefined;
     await OfficeBuddyStorage.set(OfficeBuddyStorage.KEYS.settings, settings);
-    msg.textContent = serverUrl ? '✓ gespeichert: ' + serverUrl : '✓ entfernt (nur lokaler Modus)';
+    msg.textContent = '✓ gespeichert' + (serverUrl ? ': ' + serverUrl : '') + (icsUrl ? ' · ICS: ' + icsUrl : '');
   });
 })();

@@ -279,7 +279,8 @@ app.post('/api/companion', requireSession, wrap(async (req, res) => {
     {
       level: 1,
       xp: 0,
-      stats: { hydration: 100, focus: 100, energy: 100, happiness: 100 },
+      stats: { hunger: 100, happiness: 100 },
+      userStats: { hydration: 100, focus: 100 },
       mood: 'happy',
     },
     whitelist.filterSyncPayload(existing),

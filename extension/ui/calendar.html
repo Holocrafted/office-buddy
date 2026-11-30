@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <h1>Kalender</h1>
+  <p class="muted">Lokal in der Extension gespeichert — wird <b>nicht</b> synchronisiert. Outlook/ICS-URL stellst du in den <a href="options.html" target="_blank">Optionen</a> ein.</p>
+
+  <h2>Termin hinzufügen</h2>
+  <input type="text" id="ev-summary" maxlength="120" placeholder="Titel (z. B. Team-Meeting)">
+  <input type="datetime-local" id="ev-start">
+  <input type="datetime-local" id="ev-end">
+  <div class="buttons">
+    <button id="ev-add">➕ Hinzufügen</button>
+  </div>
+  <p id="msg" class="muted"></p>
+
+  <h2>.ics-Datei importieren (lokal)</h2>
+  <input type="file" id="ics-file" accept=".ics,text/calendar">
+  <p class="muted">z. B. Outlook: Kalender → „Veröffentlichen“ → ICS-Link als Datei speichern.</p>
+
+  <h2>Anstehend (nächste 7 Tage)</h2>
+  <div id="cal-list"></div>
+
+  <div class="buttons">
+    <button class="secondary" id="back">← Zurück zum Buddy</button>
+  </div>
+
+  <script src="../lib/storage.js"></script>
+  <script src="../lib/calendar.js"></script>
+  <script src="calendar.js"></script>
+</body>
+</html>
