@@ -15,7 +15,7 @@ Pixeliger Office-Companion im Tamagotchi-Stil: Man interagiert mit ihm, er level
 5. **Hosting & Sync**: eigener Server des Users. Sync nur whitelisted: Profil (Name, Spezies, Farbgebung), Level, XP, Stats-Snapshots, Arena-/Social-Daten. Nie gesendet: ICS-Kalender, Burn-Texte, Reminder-Einstellungen, Mood-Log. Serverseitige Whitelist-Validierung aller Payloads.
 6. **Arena-Modus**: später; rundenbasierter Kampf (Pokémon/Digimon-artig), Züge asynchron über den Server. Rangliste meldet nur Statistiken. Details offen (s. Vermerke).
 7. **Social**: sich verknüpfen (Freundschaft), den Companion des anderen besuchen (Raum-Einrichtung später), Nachrichten schreiben, zu Minigames/Arena-Kämpfen einladen.
-8. **Grafik**: Pixel-Art von Menschen (Künstler:innen des Users bekannt). Pro Spezies Sprite-Sheet 32×32 px, 4–8 Frames pro Zustand; Zustände: idle, walk, happy, sad, thirsty, sleep, drink, hug, minigame. Lieferung: PNG + JSON-Atlas + Rohdateien (.aseprite). Lizenz: exklusive kommerzielle Nutzungsrechte. Stil-Referenz für die Dev-Sprites: ToffeeCraft Fox Pack (itch.io, 32×32 — kostenpflichtig, no-redistribute: nur Stilrichtung, keine Assets übernommen). Bis dahin Canvas-Dev-Sprites (32×32, Chibi-Side-View + Walk-Animation).
+8. **Grafik**: Pixel-Art von Menschen (Künstler:innen des Users bekannt). Pro Spezies Sprite-Sheet 32×32 px, 4–8 Frames pro Zustand; Zustände: idle, walk, happy, sad, thirsty, sleep, drink, hug, minigame. Lieferung: PNG + JSON-Atlas + Rohdateien (.aseprite). Lizenz: exklusive kommerzielle Nutzungsrechte. Stil-Referenz für die Dev-Sprites: ToffeeCraft Fox Pack (itch.io, 32×32 — kostenpflichtig, no-redistribute: nur Stilrichtung, keine Assets übernommen). Bis dahin Canvas-Dev-Sprites (32×32, Chibi-Front-View + Anim-Zustände).
 9. **Tech-Stack Extension**: Vanilla JS, kein Build-Schritt. Zwei Manifeste: `manifest.json` (Chrome/Edge: `background.service_worker` + `side_panel`) und `manifest.firefox.json` (Firefox: `background.scripts`, Popup). Lib-Module UMD-artig (laufen als Classic Script in der Extension UND in Node für Tests).
 10. **Tech-Stack Server (Phase 2)**: REST-API (Node/Express oder Python/FastAPI — offen), SQLite oder PostgreSQL, statisches Web-Frontend hinter nginx/Caddy mit TLS (nur HTTPS). Auth: Passwort-Hash Argon2id, Session für Web, scoped Bearer-Token für Extension. Sync per REST mit `lastSync`-Deltas, später WebSocket/SSE für Arena-Live.
 11. **Sicherheit / DSGVO**: HTTPS only, Rate-Limiting auf Login/Sync, Token-Ablauf, Geräte widerrufbar, Account-Löschung löscht alle serverseitigen Daten. Datenschutzerklärung + Impressum auf der gehosteten Seite. Datenminimierung ist bewusstes Feature (keine Journals/Kalender serverseitig).
@@ -54,11 +54,12 @@ extension/
     burn.js                # Burn-after-writing (RAM-only, s.u.)
     sync.js                # SYNC_WHITELIST + deaktivierter Sync-Client
   ui/
-    popup.html/.js         # Companion-Ansicht (Side Panel / Popup), Stat-Bars, Care-Buttons
+    popup.html/.js         # Companion-Ansicht (Side Panel / Popup): Icon-Stats (füllend), Drag&Drop-Füttern, Klick=Streicheln, Kalender-Vorschau
     onboarding.html/.js    # Name + Spezies + Farbe
     minigame.html/.js      # Reaktionsspiel im Tab
     burn.html/.js          # Sorgen loswerden + Burn-Animation
-    render.js              # 8-Bit-Pixel-Renderer 32×32: Schleim programmatisch, fuchs/katze/eevee als Side-View-Ganzkörper aus Formen komponiert (autom. Outline); sprites.html = Dev-Übersicht
+    calendar.js/.html/.js   # lokaler Kalender: ICS-Parser, manuelle Termine, .ics-Import (nie gesynct) + Benachrichtigungen
+    render.js              # 8-Bit-Pixel-Renderer 32×32: Front-View-Chibi (grosser Kopf) für alle Spezies + Anim-Zustände idle/happy/sleep/sit/eat/pet/walk; sprites.html = Dev-Übersicht
     api.js                 # runtime.sendMessage Client
     styles.css
 tests/run-tests.js         # npm test
@@ -66,17 +67,20 @@ tests/run-tests.js         # npm test
 
 State-Machine (Konstanten):
 
-- Tick alle 5 Min (`alarm: care-tick`). Decay pro Tick: hydration −8, focus −6, energy −4, happiness −3 (× Spezies-Modifikator), clamp 0–100.
-- Mood aus niedrigstem Stat: hydration→`thirsty`, focus→`screen-tired`, energy→`sleepy`, happiness→`lonely`; alle > 60 → `happy`.
-- XP-Schwellen: `[0, 50, 150, 300, 600, 1000, 1500, 2500, 4000]` → Level = Index+1.
-- Care-Aktionen: `drink` (hydration +30, +10 XP), `break` (focus +30, +10 XP), `pet` (happiness +15, +5 XP).
+- Stats v2 getrennt: Companion `hunger`/`happiness` (Care: Füttern/Streicheln), User `hydration`/`focus` (Trinken/Pause) — eigener Storage-Key `userStats`, eigener Tick.
+- Tick alle 5 Min (`alarm: care-tick`). Decay: Companion hunger −5, happiness −3 (× Spezies-Modifikator); User hydration −6, focus −4; clamp 0–100.
+- Mood aus Companion-Stats: niedrigster → `hungry`/`lonely`; alle > 60 → `happy`.
+- XP-Schwellen: `[0, 50, 150, 300, 600, 1000, 1500, 2500, 4000]` → Level = Index+1; Level-Titel (`levelTitle`): Frischling … Unsterblich.
+- Care-Aktionen: `feed` (hunger +30, +10 XP, anim `eat`), `pet` (happiness +15, +5 XP, anim `pet`, Cooldown 5 s); blockiert bei Stat = 100 (`canCare` → `full`/`cooldown`). User-Aktionen: `drink` (hydration +30, +5 XP), `break` (focus +30, +5 XP).
+- Animation (`animFor`): Care-Anim 4 s nach Aktion, nachts (22–7 h) `sleep`, happy → `happy`, niedrigster Stat < 30 → `sit`, sonst `idle`; Renderer: + `eat` (offener Mund), `pet` (Herzchen), `walk`.
+- Kalender (lokal, nie gesynct): manuelle Termine + .ics-Import (Kalender-Seite) + ICS-URL (Optionen, z. B. Outlook); `alarm: calendar-check` alle 15 Min lädt die URL und benachrichtigt ≤ 30 Min vor Start (einmalig pro Event).
 - Spezies: Schleim (slime, Alpha-Default), Fuchs (fox), Evee (eevee), Katze (cat) — je 4 Farben + Decay-Modifikatoren, alle als 32×32-Pixel-Sprites (render.js).
 - Reminder (Defaults): drink alle 60 Min, break alle 90 Min; Notification, Klick öffnet Popup/Tab.
-- Minigame: 5 Runden "klick bei Grün", Score = Σ max(0, 1200 − ms), XP = round(Score/100).
+- Minigame: 5 Runden "klick bei Grün", Score = Σ max(0, 1200 − ms), XP = round(Score/100) + 10% wenn der Companion gerade `happy` ist; der Companion ist im Tab sichtbar (idle/sit/happy/pet).
 - Burn: Moods `stressed/sad/angry/anxious/neutral` per Keyword; Reaktions-Pool je Mood mit `anim` (hug/pat/listen/calm); `createBurnSession` liefert NIEMALS den Text zurück; nur `recordMood(mood)` persistiert (lokal, max 200 Einträge).
 - Background-Message-Hub: `getState | create | care | minigameResult | recordMood`.
-- Sync aktiv: `SYNC_WHITELIST = [name,speciesId,color,level,xp,stats]` (nie Burn/ICS/Reminder/Mood-Log). Extension pusht bei Create/Care/Minigame + jedem Care-Tick, pullt alle 5 Min (Adoptiert Web-Setup). Pairing: Extension erzeugt one-time Token, öffnet `<serverUrl>/extension/verbinden?t=…`, pollt `/api/pairing/poll` bis Device-JWT. Server antwortet mit CORS `ACAO:*` (Extension-Fetch ohne host_permissions).
-- Tests: 21 Node-Tests — state (create/tick/care/level/clamp, Schleim-Tick), species (Schleim als erste Spezies + Farbauswahl), render (mouthForMood: happy→smile, negativ→frown, sonst flat), burn (classify, kein Text im Ergebnis, Source-Guard: kein chrome.storage/localStorage/fetch/XHR in burn.js), sync (nur whitelisted Keys), minigame. `npm test` → 21/21. Dazu `npm run test:background` → 13/13 (simulierter Service Worker: Message-Hub, Alarme, Pairing-Regression, Firefox-Modus ohne importScripts), `npm run test:server` → 10/10, `npm run test:integration` → 32/32 (inkl. Companion-API + Sync-Lieferung an gepaarte Geräte).
+- Sync aktiv: `SYNC_WHITELIST = [name,speciesId,color,level,xp,stats,userStats]` (nie Burn/ICS/Kalender/Reminder/Mood-Log). Extension pusht bei Create/Care/Minigame + jedem Care-Tick, pullt alle 5 Min (Adoptiert Web-Setup). Pairing: Extension erzeugt one-time Token, öffnet `<serverUrl>/extension/verbinden?t=…`, pollt `/api/pairing/poll` bis Device-JWT. Server antwortet mit CORS `ACAO:*` (Extension-Fetch ohne host_permissions).
+- Tests: 27 Node-Tests — state (create/tick/care/level/clamp, Schleim-Tick), species (Schleim als erste Spezies + Farbauswahl), render (mouthForMood: happy→smile, negativ→frown, sonst flat), burn (classify, kein Text im Ergebnis, Source-Guard: kein chrome.storage/localStorage/fetch/XHR in burn.js), sync (nur whitelisted Keys), minigame. `npm test` → 21/21. Dazu `npm run test:background` → 16/16 (simulierter Service Worker: Message-Hub, Alarme, Pairing-Regression, Firefox-Modus ohne importScripts), `npm run test:server` → 10/10, `npm run test:integration` → 32/32 (inkl. Companion-API + Sync-Lieferung an gepaarte Geräte).
 
 Firefox-Dev-Load: `cp -r extension /tmp/ob-ff && cp extension/manifest.firefox.json /tmp/ob-ff/manifest.json`, dann `about:debugging` → Load Temporary Add-on. Chrome/Edge: `chrome://extensions` → Entwicklermodus → entpackt laden → `extension/`.
 

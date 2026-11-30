@@ -1,9 +1,10 @@
 /*
- * tests/run-tests.js — 21 Node-Tests (npm test → 21/21).
- * Bereiche: state (create/tick/care/level/clamp), species (Schleim/Fuchs/Evee/Katze),
- * render (mouthForMood, 32×32-Pixel-Sprites: Palette/Zellen/Masken/Fake-Canvas),
- * burn (classify, kein Text im Ergebnis, Source-Guard),
- * sync (Whitelist-Payload, applyServerData, Client push/pull mit fetch-Stub), minigame.
+ * tests/run-tests.js — Node-Tests (npm test).
+ * Bereiche: state v2 (create/tick/care/canCare/careUser/level/levelTitle/animFor/clamp),
+ * species (Schleim/Fuchs/Evee/Katze), render v3 (mouthForMood, Palette, 32×32-Sprites,
+ * Animationszustände idle/happy/sleep/sit/eat/pet/walk, Fake-Canvas), calendar (ICS-Parser,
+ * manuelle Termine, upcoming), burn (classify, kein Text im Ergebnis, Source-Guard),
+ * sync (Whitelist-Payload 7 Keys, applyServerData, Client push/pull mit fetch-Stub), minigame.
  */
 'use strict';
 
@@ -17,6 +18,7 @@ const Minigame = require('../extension/lib/minigame.js');
 const Burn = require('../extension/lib/burn.js');
 const Sync = require('../extension/lib/sync.js');
 const Reminders = require('../extension/lib/reminders.js');
+const Calendar = require('../extension/lib/calendar.js');
 
 const tests = [];
 function test(name, fn) { tests.push({ name, fn }); }
@@ -32,37 +34,69 @@ function assertEq(actual, expected, msg) {
 
 /* ---------- state ---------- */
 
-test('state: create — Defaults (Stats 100, XP 0, Level 1, Mood happy)', () => {
+test('state: create — Defaults (Companion-Stats 100, XP 0, Level 1, Mood happy) + User-Stats getrennt', () => {
   const c = State.createCompanion('Momo', 'schleim', '#5fd35f', 1000);
   assertEq(c.name, 'Momo', 'name');
   assertEq(c.xp, 0, 'xp');
   assertEq(c.level, 1, 'level');
   assertEq(c.mood, 'happy', 'mood');
-  for (const s of State.STATS) assertEq(c.stats[s], 100, 'stat ' + s);
+  for (const s of State.STATS_COMPANION) assertEq(c.stats[s], 100, 'stat ' + s);
+  assertEq(c.stats.hydration, undefined, 'User-Stats NICHT im Companion');
+  const us = State.createUserStats(1000);
+  for (const s of State.STATS_USER) assertEq(us[s], 100, 'userStat ' + s);
+  assertEq(us.updatedAt, 1000, 'userStats.updatedAt');
 });
 
-test('state: tick — Decay pro Tick (× Modifikator 1.0, clamp)', () => {
+test('state: tick — Companion-Decay pro Tick (× Modifikator 1.0, clamp); tickUser für User-Stats', () => {
   const c = State.createCompanion('Momo', 'schleim', '#5fd35f', 1000);
   State.tick(c, Species.getSpecies('schleim'), 2000);
-  assertEq(c.stats.hydration, 92, 'hydration 100-8');
-  assertEq(c.stats.focus, 94, 'focus 100-6');
-  assertEq(c.stats.energy, 96, 'energy 100-4');
+  assertEq(c.stats.hunger, 95, 'hunger 100-5');
   assertEq(c.stats.happiness, 97, 'happiness 100-3');
   assertEq(c.mood, 'happy', 'alle > 60 → happy');
+  const us = State.createUserStats(2000);
+  State.tickUser(us, 3000);
+  assertEq(us.hydration, 94, 'hydration 100-6');
+  assertEq(us.focus, 96, 'focus 100-4');
 });
 
-test('state: care — drink/break/pet ändern Stat + XP', () => {
+test('state: care — feed/pet (Companion) ändern Stat + XP + lastCare(anim); careUser — drink/break (User-Stats)', () => {
   const c = State.createCompanion('Momo', 'schleim', '#5fd35f', 1000);
-  c.stats.hydration = 50;
-  State.care(c, 'drink', 2000);
-  assertEq(c.stats.hydration, 80, 'drink +30');
-  assertEq(c.xp, 10, 'drink +10 XP');
+  const us = State.createUserStats(1000);
+  c.stats.hunger = 50;
+  State.care(c, 'feed', 2000);
+  assertEq(c.stats.hunger, 80, 'feed +30');
+  assertEq(c.xp, 10, 'feed +10 XP');
+  assertEq(c.lastCare.anim, 'eat', 'lastCare.anim = eat');
+  assertEq(c.lastCare.at, 2000, 'lastCare.at');
   State.care(c, 'pet', 3000);
   assertEq(c.stats.happiness, 100, 'pet +15 (clamp auf 100)');
   assertEq(c.xp, 15, 'pet +5 XP');
-  State.care(c, 'break', 4000);
-  assertEq(c.stats.focus, 100, 'break +30 (clamp)');
-  assertEq(c.xp, 25, 'break +10 XP');
+  assertEq(c.lastCare.anim, 'pet', 'lastCare.anim = pet');
+  State.careUser(us, c, 'drink', 4000);
+  assertEq(us.hydration, 100, 'drink clamp 100 (start 100)');
+  assertEq(c.xp, 20, 'drink gibt Companion +5 XP');
+  us.hydration = 40;
+  State.careUser(us, c, 'drink', 5000);
+  assertEq(us.hydration, 70, 'drink +30 auf User-Stat');
+  State.careUser(us, c, 'break', 6000);
+  assertEq(us.focus, 100, 'break +30 clamp');
+  assertEq(c.xp, 30, 'break +5 XP');
+});
+
+test('state: canCare — Stat voll blockiert, Cooldown greift, danach wieder ok', () => {
+  const c = State.createCompanion('Momo', 'schleim', '#5fd35f', 1000);
+  assertEq(State.canCare(c, 'feed', 2000).ok, false, 'hunger 100 → full');
+  assertEq(State.canCare(c, 'feed', 2000).reason, 'full', 'Grund full');
+  c.stats.hunger = 50;
+  assertEq(State.canCare(c, 'feed', 2000).ok, true, 'hunger 50 → ok');
+  c.stats.happiness = 50; // sonst greift zuerst "full" (pet-Stat)
+  State.care(c, 'pet', 2000);
+  const cd = State.canCare(c, 'pet', 3000);
+  assertEq(cd.ok, false, 'pet innerhalb 5 s → cooldown');
+  assertEq(cd.reason, 'cooldown', 'Grund cooldown');
+  assert(cd.retryAt === 7000, 'retryAt = 2000+5000');
+  assertEq(State.canCare(c, 'pet', 7000).ok, true, 'nach Cooldown ok');
+  assertEq(State.canCare(c, 'kuscheln', 2000).ok, false, 'unbekannte Aktion abgelehnt');
 });
 
 test('state: level — XP-Schwellen [0,50,150,300,600,1000,1500,2500,4000]', () => {
@@ -76,13 +110,38 @@ test('state: level — XP-Schwellen [0,50,150,300,600,1000,1500,2500,4000]', () 
 
 test('state: clamp — Stats bleiben in 0–100', () => {
   const c = State.createCompanion('Momo', 'fuchs', '#e8833a', 1000);
-  c.stats.hydration = 95;
-  State.care(c, 'drink', 2000);
-  assertEq(c.stats.hydration, 100, 'clamp oben');
-  c.stats.hydration = 2;
+  c.stats.hunger = 95;
+  State.care(c, 'feed', 2000);
+  assertEq(c.stats.hunger, 100, 'clamp oben');
+  c.stats.hunger = 2;
   State.tick(c, { decayModifier: 5 }, 3000);
-  assert(c.stats.hydration >= 0, 'clamp unten (>= 0), war ' + c.stats.hydration);
-  assertEq(c.stats.hydration, 0, 'clamp unten exakt 0');
+  assert(c.stats.hunger >= 0, 'clamp unten (>= 0), war ' + c.stats.hunger);
+  assertEq(c.stats.hunger, 0, 'clamp unten exakt 0');
+});
+
+test('state: levelTitle — sinnvolle Namen pro Level, geclampt', () => {
+  assertEq(State.levelTitle(1), 'Frischling', 'Level 1');
+  assertEq(State.levelTitle(3), 'Kuschelprofi', 'Level 3');
+  assertEq(State.levelTitle(9), 'Unsterblich', 'Level 9');
+  assertEq(State.levelTitle(99), 'Unsterblich', 'Level > 9 geclampt');
+  assertEq(State.levelTitle(0), 'Frischling', 'Level 0 geclampt');
+});
+
+test('state: animFor — Care-Anim kurz nach Aktion, nachts sleep, happy → happy, niedrig → sit, sonst idle', () => {
+  const c = State.createCompanion('Momo', 'schleim', '#5fd35f', 1000);
+  const day = new Date(2026, 0, 15, 12, 0, 0).getTime(); // 12:00 lokal
+  const night = new Date(2026, 0, 15, 23, 30, 0).getTime(); // 23:30 lokal
+  assertEq(State.animFor(c, day), 'happy', 'mood happy → happy');
+  assertEq(State.animFor(c, night), 'sleep', '23:30 → sleep');
+  State.care(c, 'feed', day);
+  assertEq(State.animFor(c, day + 1000), 'eat', 'kurz nach feed → eat');
+  assertEq(State.animFor(c, day + State.CARE_ANIM_MS), 'happy', 'nach Care-Anim wieder normal');
+  c.lastCare = null; // Care-Anim abgelaufen
+  c.mood = 'hungry';
+  c.stats.hunger = 20;
+  assertEq(State.animFor(c, day), 'sit', 'niedriger Stat → sit');
+  c.stats.hunger = 80;
+  assertEq(State.animFor(c, day), 'idle', 'sonst idle');
 });
 
 /* ---------- species (Alpha: Schleim) ---------- */
@@ -105,7 +164,7 @@ test('state: Schleim — create + tick mit decayModifier 1.0', () => {
   const c = State.createCompanion('Glibber', 'schleim', '#5fd35f', 1000);
   assertEq(c.speciesId, 'schleim', 'speciesId gespeichert');
   State.tick(c, Species.getSpecies('schleim'), 2000);
-  assertEq(c.stats.hydration, 92, 'decay 8 × 1.0');
+  assertEq(c.stats.hunger, 95, 'decay 5 × 1.0');
   assertEq(c.mood, 'happy', 'alle Stats > 60 → happy');
 });
 
@@ -137,6 +196,9 @@ test('render: pixelPalette — Outline dunkler als Fill, Glanz heller, Ink fix',
   assert(lum(pal.outline) < lum(pal.fill), 'outline dunkler als fill');
   assert(lum(pal.highlight) > lum(pal.fill), 'highlight heller als fill');
   assertEq(pal.ink, '#1c1f2a', 'ink');
+  assertEq(pal.eye, '#1c1f2a', 'eye = ink (sichtbar!)');
+  assertEq(pal.mouth, '#1c1f2a', 'mouth = ink');
+  assertEq(pal.heart, '#ff5f7a', 'heart');
 });
 
 test('render: slimeCells — 32×32-Pixel-Sprite mit Body/Augen/Glanz/Mund je Mood, Blinzeln', () => {
@@ -187,6 +249,40 @@ test('render: Tier-Sprite-Masken (fuchs/eevee/katze) valide 32×32 mit Augen + M
     const w2 = Render.spriteCells(id, 'happy', false, 'walk', 2).filter((c) => c.leg).map((c) => c.x).join(',');
     assert(w0 !== w2, id + ': walk-Animation versetzt Beine (frame 0 vs 2)');
   }
+});
+
+test('render: Animationszustände — sleep (Augen zu), pet (Herzchen + rote Backen), eat (offener Mund, Kauen), sit (Squash)', () => {
+  for (const id of ['fuchs', 'eevee', 'katze']) {
+    const sleep = Render.spriteCells(id, 'happy', false, 'sleep', 0);
+    assertEq(sleep.filter((c) => c.type === 'eye').length, 0, id + ': sleep schließt Augen');
+    const pet = Render.spriteCells(id, 'happy', false, 'pet', 0);
+    assert(pet.some((c) => c.type === 'heart'), id + ': pet zeigt Herzchen');
+    assert(pet.some((c) => c.type === 'blush') === false, id + ': pet färbt Backen rot (kein blush mehr)');
+    const petLift = Render.spriteCells(id, 'happy', false, 'pet', 4);
+    const sum = (cells) => cells.filter((c) => c.type === 'heart').reduce((s, c) => s + c.y, 0);
+    assert(sum(petLift) < sum(pet), id + ': Herzchen schwebt hoch (frame 0 vs 4)');
+    const eat0 = Render.spriteCells(id, 'happy', false, 'eat', 0);
+    const eat4 = Render.spriteCells(id, 'happy', false, 'eat', 4);
+    const m0 = eat0.filter((c) => c.type === 'mouth').map((c) => c.x + ',' + c.y).sort().join(' ');
+    const m4 = eat4.filter((c) => c.type === 'mouth').map((c) => c.x + ',' + c.y).sort().join(' ');
+    assert(m0.length > 0 && m0 !== m4, id + ': eat kaut (Mund frame 0 ≠ frame 4, offen = Kreis)');
+    const idle = Render.spriteCells(id, 'happy', false, 'idle', 0);
+    const sat = Render.squashCells(idle);
+    const maxYIdle = Math.max.apply(null, idle.map((c) => c.y));
+    const minYSat = Math.min.apply(null, sat.map((c) => c.y));
+    const minYIdle = Math.min.apply(null, idle.map((c) => c.y));
+    assertEq(Math.max.apply(null, sat.map((c) => c.y)), maxYIdle, id + ': sit behält Boden');
+    assert(minYSat > minYIdle, id + ': sit squasht nach unten (minY ' + minYIdle + ' → ' + minYSat + ')');
+  }
+  // Schleim unterstützt dieselben Zustände
+  const slSleep = Render.slimeCells('happy', false, 'sleep', 0);
+  assertEq(slSleep.filter((c) => c.type === 'eye').length, 0, 'schleim: sleep schließt Augen');
+  const slPet = Render.slimeCells('happy', false, 'pet', 0);
+  assert(slPet.some((c) => c.type === 'heart'), 'schleim: pet zeigt Herzchen');
+  const slEat0 = Render.slimeCells('happy', false, 'eat', 0).filter((c) => c.type === 'mouth').map((c) => c.x + ',' + c.y).join(' ');
+  const slEat4 = Render.slimeCells('happy', false, 'eat', 4).filter((c) => c.type === 'mouth').map((c) => c.x + ',' + c.y).join(' ');
+  assert(slEat0 !== slEat4, 'schleim: eat kaut (frame 0 ≠ 4)');
+  assertEq(Render.ANIMS.join(','), 'idle,happy,sleep,sit,eat,pet,walk', 'ANIMS exportiert');
 });
 
 test('render: drawCompanion zeichnet Fuchs als Pixel-Sprite (Fake-Canvas)', () => {
@@ -262,25 +358,29 @@ test('burn: Source-Guard — burn.js enthält keinen Storage-/Netzwerkzugriff', 
 
 /* ---------- sync ---------- */
 
-test('sync: buildSyncPayload — nur whitelistete Keys verlassen das Gerät', () => {
+test('sync: buildSyncPayload — nur whitelistete Keys (7 inkl. userStats) verlassen das Gerät', () => {
   const payload = {
     name: 'Momo', speciesId: 'fuchs', color: '#e8833a', level: 3, xp: 150,
-    stats: { hydration: 80, focus: 90, energy: 70, happiness: 60 },
-    mood: 'happy', moodLog: [{ mood: 'sad' }], burnText: 'VERBOTEN', ics: 'VERBOTEN', reminders: 'VERBOTEN',
+    stats: { hunger: 80, happiness: 60 },
+    userStats: { hydration: 90, focus: 70 },
+    mood: 'happy', moodLog: [{ mood: 'sad' }], burnText: 'VERBOTEN', ics: 'VERBOTEN', calendar: 'VERBOTEN', reminders: 'VERBOTEN',
   };
   const out = Sync.buildSyncPayload(payload);
+  assertEq(Sync.SYNC_WHITELIST.length, 7, 'Whitelist hat 7 Keys');
   assertEq(Object.keys(out).sort().join(','), Sync.SYNC_WHITELIST.slice().sort().join(','), 'nur whitelistete Keys');
   assertEq(out.name, 'Momo', 'name durchgereicht');
-  assert(out.mood === undefined && out.moodLog === undefined && out.burnText === undefined && out.ics === undefined, 'mood/moodLog/burn/ics geblockt');
+  assertEq(out.userStats.hydration, 90, 'userStats durchgereicht');
+  assert(out.mood === undefined && out.moodLog === undefined && out.burnText === undefined && out.ics === undefined && out.calendar === undefined, 'mood/moodLog/burn/ics/calendar geblockt');
 });
 
-test('sync: applyServerData adoptiert Web-Companion bzw. merged (Server authoritative)', () => {
-  const adopted = Sync.applyServerData(null, { name: 'WebBuddy', speciesId: 'katze', color: '#9aa3b8', level: 3, xp: 150, stats: { hydration: 80, focus: 90, energy: 70, happiness: 60 } }, 1000);
+test('sync: applyServerData adoptiert Web-Companion (Stats v2) bzw. merged (Server authoritative)', () => {
+  const adopted = Sync.applyServerData(null, { name: 'WebBuddy', speciesId: 'katze', color: '#9aa3b8', level: 3, xp: 150, stats: { hunger: 80, happiness: 60 }, userStats: { hydration: 50, focus: 40 } }, 1000);
   assertEq(adopted.name, 'WebBuddy', 'adoptierter Name');
   assertEq(adopted.speciesId, 'katze', 'speciesId');
-  assertEq(adopted.stats.hydration, 80, 'Stats übernommen');
+  assertEq(adopted.stats.hunger, 80, 'Stats v2 übernommen');
+  assertEq(adopted.userStats.hydration, 50, 'userStats übernommen');
   assertEq(adopted.createdAt, 1000, 'createdAt gesetzt');
-  const local = { name: 'Alt', speciesId: 'schleim', color: '#5fd35f', xp: 0, level: 1, stats: { hydration: 100, focus: 100, energy: 100, happiness: 100 }, mood: 'happy', createdAt: 1, updatedAt: 1 };
+  const local = { name: 'Alt', speciesId: 'schleim', color: '#5fd35f', xp: 0, level: 1, stats: { hunger: 100, happiness: 100 }, mood: 'happy', createdAt: 1, updatedAt: 1 };
   const merged = Sync.applyServerData(local, { name: 'Neu', xp: 10 }, 2000);
   assertEq(merged.name, 'Neu', 'Server gewinnt bei Name');
   assertEq(merged.xp, 10, 'xp gemerged');
@@ -323,6 +423,80 @@ test('minigame: Scoring — Σ max(0, 1200 − ms), XP = round(Score/100)', () =
   assertEq(res.rounds, 5, '5 Runden');
   assertEq(res.score, 5000, 'Score 5000');
   assertEq(res.xp, 50, 'XP = round(5000/100) = 50');
+});
+
+/* ---------- calendar (lokaler Kalender, ICS-Parser) ---------- */
+
+test('calendar: parseICS — VEVENTs mit UTC/floating/DATE, Entfalten, Unescape, CANCELLED übersprungen', () => {
+  const ics = [
+    'BEGIN:VCALENDAR',
+    'BEGIN:VEVENT',
+    'UID:meeting-1@example.com',
+    'SUMMARY:Team-Meeting\\, weekly',
+    'DTSTART:20260131T140000Z',
+    'DTEND:20260131T150000Z',
+    'END:VEVENT',
+    'BEGIN:VEVENT',
+    'UID:lokal-2@example.com',
+    'SUMMARY:Zahnarzt',
+    'DTSTART;TZID=Europe/Berlin:20260201T090000',
+    'END:VEVENT',
+    'BEGIN:VEVENT',
+    'UID:ganztag-3@example.com',
+    'SUMMARY:Urlaub',
+    'DTSTART;VALUE=DATE:20260205',
+    'END:VEVENT',
+    'BEGIN:VEVENT',
+    'UID:abgesagt-4@example.com',
+    'SUMMARY:Entfällt',
+    'STATUS:CANCELLED',
+    'DTSTART:20260206T100000Z',
+    'END:VEVENT',
+    'BEGIN:VEVENT',
+    'UID:gefaltet-5@example.com',
+    'SUMMARY:Langer Titel der sich über zwei',
+    '  Zeilen faltet',
+    'DTSTART:20260207T100000Z',
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ].join('\r\n');
+  const events = Calendar.parseICS(ics, 'remote');
+  assertEq(events.length, 4, '4 Events (CANCELLED übersprungen), war ' + events.length);
+  const m = events.find((e) => e.uid === 'meeting-1@example.com');
+  assertEq(m.summary, 'Team-Meeting, weekly', 'Unescape \\,');
+  assertEq(m.start, Date.UTC(2026, 0, 31, 14, 0, 0), 'UTC-Datum');
+  assertEq(m.end, Date.UTC(2026, 0, 31, 15, 0, 0), 'DTEND');
+  const l = events.find((e) => e.uid === 'lokal-2@example.com');
+  assertEq(l.start, new Date(2026, 1, 1, 9, 0, 0).getTime(), 'floating → lokal');
+  const g = events.find((e) => e.uid === 'ganztag-3@example.com');
+  assertEq(g.allDay, true, 'VALUE=DATE → allDay');
+  assertEq(g.start, new Date(2026, 1, 5).getTime(), 'Datum-only → lokaler Mitternacht');
+  const f = events.find((e) => e.uid === 'gefaltet-5@example.com');
+  assertEq(f.summary, 'Langer Titel der sich über zwei Zeilen faltet', 'Zeilenentfaltung');
+  assert(events.every((e) => e.source === 'remote'), 'source gesetzt');
+});
+
+test('calendar: addManual/removeManual + upcoming (Horizon, laufende Events) + todayEvents + mergeEvents (Duplikate weg)', () => {
+  const now = new Date(2026, 0, 15, 12, 0, 0).getTime();
+  let manual = Calendar.addManual([], { summary: 'Meeting', start: now + 10 * 60000, end: now + 40 * 60000 }, now);
+  assertEq(manual.length, 1, 'hinzugefügt');
+  assertEq(manual[0].source, 'manual', 'source manual');
+  manual = Calendar.addManual(manual, { summary: 'Ohne Start' }, now);
+  assertEq(manual.length, 1, 'ohne gültigen Start wird nichts hinzugefügt');
+  const soon = manual[0];
+  const past = { uid: 'past', summary: 'Vergangen', start: now - 3600000, end: now - 1800000, source: 'manual' };
+  const running = { uid: 'run', summary: 'Läuft', start: now - 600000, end: now + 600000, source: 'manual' };
+  const far = { uid: 'far', summary: 'Morgen', start: now + 26 * 3600000, source: 'manual' };
+  const up = Calendar.upcoming([past, running, soon, far], now, 30 * 60000);
+  assertEq(up.length, 2, 'upcoming(30min): nur laufend + bald, nicht past/far');
+  assertEq(up.map((e) => e.uid).join(','), 'run,' + soon.uid, 'sortiert nach start');
+  const today = Calendar.todayEvents([past, running, soon, far], now);
+  assertEq(today.map((e) => e.uid).join(','), 'past,run,' + soon.uid, 'today: alle heutigen (far ist morgen)');
+  const merged = Calendar.mergeEvents([soon], [Object.assign({}, soon)], [running]);
+  assertEq(merged.length, 2, 'mergeEvents dedupliziert nach uid');
+  const removed = Calendar.removeManual(manual, soon.uid);
+  assertEq(removed.length, 0, 'removeManual entfernt');
+  assertEq(Calendar.fmtTime(now), '12:00', 'fmtTime');
 });
 
 /* ---------- Runner ---------- */

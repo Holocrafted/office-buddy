@@ -23,10 +23,15 @@
     ctx.fillRect(S * 0.2, S * 0.2, S * 0.6, S * 0.6);
   }
 
-  const STAT_LABELS = { hydration: 'Hydration', focus: 'Fokus', energy: 'Energie', happiness: 'Glück' };
+  // Stats v2: Companion (🥕 Hunger, ❤️ Glück) getrennt von User (💧 Trinken, 🌙 Fokus)
+  const COMPANION_STATS = { hunger: ['🥕', 'Hunger'], happiness: ['❤️', 'Glück'] };
+  const USER_STATS = { hydration: ['💧', 'Trinken'], focus: ['🌙', 'Fokus'] };
+  const LEVEL_TITLES = ['Frischling', 'Entdecker', 'Kuschelprofi', 'Pausen-Coach', 'Glückspilz', 'Office-Star', 'Teamplayer', 'Legende', 'Unsterblich'];
 
   let speciesList = [];
   let selectedColor = null;
+  let currentCompanion = null;
+  let animFrame = 0;
 
   function el(id) { return document.getElementById(id); }
 
@@ -73,7 +78,26 @@
     drawCompanion(el('buddy'), el('cspecies').value, selectedColor, 'happy');
   }
 
+  function fillIcon(icon, value, label) {
+    const v = Math.max(0, Math.min(100, Math.round(value)));
+    return '<span class="ficon" title="' + label + ': ' + v + '/100">' +
+      '<span class="ficon-base">' + icon + '</span>' +
+      '<span class="ficon-fill" style="clip-path:inset(' + (100 - v) + '% 0 0 0)">' + icon + '</span>' +
+      '<span class="ficon-val">' + v + '</span></span>';
+  }
+
+  function statIcons(stats, defs) {
+    let html = '<div class="stat-icons">';
+    for (const k of Object.keys(defs)) {
+      const v = Math.round((stats && stats[k]) || 0);
+      html += '<span class="stat-cell">' + fillIcon(defs[k][0], v, defs[k][1]) +
+        '<span class="stat-label">' + defs[k][1] + '</span></span>';
+    }
+    return html + '</div>';
+  }
+
   function renderCompanion(companion) {
+    currentCompanion = companion;
     if (!companion) {
       el('stats').innerHTML = '<i style="color:#9aa3b8;font-size:12px">Noch kein Companion — unten anlegen.</i>';
       el('moodline').textContent = '';
@@ -81,18 +105,26 @@
       return;
     }
     drawCompanion(el('buddy'), companion.speciesId, companion.color, companion.mood || 'happy');
-    const box = el('stats');
-    box.innerHTML = '';
-    for (const k of Object.keys(STAT_LABELS)) {
-      const v = Math.round((companion.stats && companion.stats[k]) || 0);
-      const row = document.createElement('div');
-      row.className = 'stat';
-      row.innerHTML = '<label><span>' + STAT_LABELS[k] + '</span><span>' + v + '</span></label>' +
-        '<div class="bar"><div style="width:' + v + '%"></div></div>';
-      box.appendChild(row);
-    }
-    el('moodline').textContent = 'Level ' + (companion.level || 1) + ' · ' + (companion.xp || 0) + ' XP · Stimmung: ' + (companion.mood || '—');
+    const level = companion.level || 1;
+    const title = LEVEL_TITLES[Math.max(0, Math.min(LEVEL_TITLES.length - 1, level - 1))] || LEVEL_TITLES[0];
+    el('moodline').textContent = 'Level ' + level + ' · ' + title + ' · ' + (companion.xp || 0) + ' XP · Stimmung: ' + (companion.mood || '—');
+    el('stats').innerHTML =
+      '<h2 style="margin:8px 0 2px">Companion</h2>' + statIcons(companion.stats, COMPANION_STATS) +
+      '<h2 style="margin:8px 0 2px">Du</h2>' + statIcons(companion.userStats, USER_STATS);
   }
+
+  // dezente Animation des Dashboards (happy-Bob), solange die Seite offen ist
+  setInterval(() => {
+    if (currentCompanion && window.OfficeBuddyRender) {
+      window.OfficeBuddyRender.drawCompanion(el('buddy'), {
+        speciesId: currentCompanion.speciesId,
+        color: currentCompanion.color,
+        mood: currentCompanion.mood || 'happy',
+        frame: animFrame++,
+        anim: (currentCompanion.mood || '') === 'happy' ? 'happy' : 'idle',
+      });
+    }
+  }, 250);
 
   async function load() {
     const health = await api('/health');

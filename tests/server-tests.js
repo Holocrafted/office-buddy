@@ -16,20 +16,23 @@ function assert(cond, msg) { if (!cond) throw new Error(msg); }
 
 /* ---------- whitelist ---------- */
 
-test('whitelist: nur whitelistete Keys passieren', () => {
+test('whitelist: nur whitelistete Keys passieren (7 inkl. userStats)', () => {
   const v = whitelist.validateSyncPayload({
     name: 'Momo', speciesId: 'fuchs', color: '#e8833a', level: 3, xp: 150,
-    stats: { hydration: 80, focus: 90, energy: 70, happiness: 60 },
+    stats: { hunger: 80, happiness: 60 },
+    userStats: { hydration: 90, focus: 70 },
   });
   assert(v.ok, 'valider Payload ok');
-  assert(JSON.stringify(Object.keys(v.filtered).sort()) === JSON.stringify(whitelist.SYNC_WHITELIST.slice().sort()), 'genau die 6 Keys');
+  assert(whitelist.SYNC_WHITELIST.length === 7, 'Whitelist hat 7 Keys');
+  assert(JSON.stringify(Object.keys(v.filtered).sort()) === JSON.stringify(whitelist.SYNC_WHITELIST.slice().sort()), 'genau die 7 Keys');
+  assert(v.filtered.userStats.hydration === 90, 'userStats passiert');
 });
 
-test('whitelist: moodLog / burn / ics / reminders werden abgelehnt', () => {
-  const v = whitelist.validateSyncPayload({ name: 'x', xp: 1, moodLog: [{}], burnText: ' geheim ', ics: 'x', reminders: {} });
+test('whitelist: moodLog / burn / ics / calendar / reminders werden abgelehnt', () => {
+  const v = whitelist.validateSyncPayload({ name: 'x', xp: 1, moodLog: [{}], burnText: ' geheim ', ics: 'x', calendar: { manual: [] }, reminders: {} });
   assert(!v.ok, 'muss ablehnen');
-  assert(JSON.stringify(v.rejected.sort()) === JSON.stringify(['burnText', 'ics', 'moodLog', 'reminders']), 'rejected listet verbotene Keys');
-  assert(v.filtered.moodLog === undefined && v.filtered.burnText === undefined, 'verbotene Keys nicht im gefilterten Objekt');
+  assert(JSON.stringify(v.rejected.sort()) === JSON.stringify(['burnText', 'calendar', 'ics', 'moodLog', 'reminders']), 'rejected listet verbotene Keys');
+  assert(v.filtered.moodLog === undefined && v.filtered.burnText === undefined && v.filtered.calendar === undefined, 'verbotene Keys nicht im gefilterten Objekt');
 });
 
 /* ---------- pairing ---------- */
