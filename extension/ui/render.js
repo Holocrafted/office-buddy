@@ -222,97 +222,116 @@
     return Object.values(map);
   }
 
-  // Front-View-Chibi: grosser Kopf (Hauptmerkmal, wie beim Schleim) mit Ohren/Schnauze,
-  // kleine Körper-Andeutung darunter, Füsschen mit leg-Tags für die Walk-Animation.
-  const HEAD = { shape: 'ellipse', cx: 15.5, cy: 15, rx: 10, ry: 9, type: 'fill' };
-  const BODY = { shape: 'ellipse', cx: 15.5, cy: 27.5, rx: 6, ry: 4, type: 'fill' };
+  // Front-View-Chibi im Stil niedlicher Referenz-Sprites: ein grosser, runder Kopf
+  // (Hauptmerkmal, wie beim Schleim) fuellt das Bild, darunter eine kleine, runde
+  // Körper-Andeutung. Gemeinsame Teile (Kopf/Körper/Füsschen/Gesicht) als Konstanten,
+  // pro Spezies nur Ohren/Schnauze/Whisker/Ruff + Schwanzspitze verschieden.
+  const HEAD = { shape: 'ellipse', cx: 15.5, cy: 15.5, rx: 10.5, ry: 9.5, type: 'fill' };
+  const BODY = { shape: 'ellipse', cx: 15.5, cy: 28.2, rx: 6.5, ry: 3.8, type: 'fill' };
   const FEET = [
-    { shape: 'rect', x: 11, y: 30, w: 2.5, h: 1.6, type: 'shade', leg: 'front' },
-    { shape: 'rect', x: 18.5, y: 30, w: 2.5, h: 1.6, type: 'shade', leg: 'back' },
+    { shape: 'rect', x: 10.5, y: 30, w: 3, h: 1.6, type: 'shade', leg: 'front' },
+    { shape: 'rect', x: 18.5, y: 30, w: 3, h: 1.6, type: 'shade', leg: 'back' },
   ];
-  const FACE = [
-    { shape: 'rect', x: 9.5, y: 12, w: 3, h: 3.5, type: 'eye' },
-    { shape: 'rect', x: 9.5, y: 12, w: 1.2, h: 1.2, type: 'glint' },
-    { shape: 'rect', x: 19, y: 12, w: 3, h: 3.5, type: 'eye' },
-    { shape: 'rect', x: 19, y: 12, w: 1.2, h: 1.2, type: 'glint' },
-    { shape: 'ellipse', cx: 15.5, cy: 18.3, rx: 1.3, ry: 1, type: 'nose' },
-    { shape: 'rect', x: 14, y: 20.3, w: 3, h: 1, type: 'mouth' },
-    { shape: 'rect', x: 7.5, y: 17.5, w: 2, h: 1.2, type: 'blush' },
-    { shape: 'rect', x: 22.5, y: 17.5, w: 2, h: 1.2, type: 'blush' },
-    { shape: 'ellipse', cx: 10, cy: 9.5, rx: 2.6, ry: 1.6, type: 'highlight' },
+  const EYES = [
+    { shape: 'ellipse', cx: 10.7, cy: 14.5, rx: 1.9, ry: 2.5, type: 'eye' },
+    { shape: 'ellipse', cx: 10, cy: 13.4, rx: 0.8, ry: 0.8, type: 'glint' },
+    { shape: 'ellipse', cx: 20.3, cy: 14.5, rx: 1.9, ry: 2.5, type: 'eye' },
+    { shape: 'ellipse', cx: 19.6, cy: 13.4, rx: 0.8, ry: 0.8, type: 'glint' },
   ];
-  const BELLY = { shape: 'ellipse', cx: 15.5, cy: 28.5, rx: 3.5, ry: 2, type: 'secondary' };
+  const CHIN_SHADE = { shape: 'ellipse', cx: 15.5, cy: 21.8, rx: 8.5, ry: 3.6, type: 'shade' };
+  const MUZZLE = { shape: 'ellipse', cx: 15.5, cy: 20.6, rx: 4.8, ry: 3.3, type: 'secondary' };
+  const NOSE = { shape: 'ellipse', cx: 15.5, cy: 18.7, rx: 1.1, ry: 0.8, type: 'nose' };
+  const BLUSH = [
+    { shape: 'ellipse', cx: 7.8, cy: 18.6, rx: 1.4, ry: 0.9, type: 'blush' },
+    { shape: 'ellipse', cx: 23.2, cy: 18.6, rx: 1.4, ry: 0.9, type: 'blush' },
+  ];
+  const HIGHLIGHT = { shape: 'ellipse', cx: 9.5, cy: 9, rx: 3, ry: 1.8, type: 'highlight' };
+  const BELLY = { shape: 'ellipse', cx: 15.5, cy: 29, rx: 4, ry: 2.2, type: 'secondary' };
 
   const SPRITE_DEFS = {
     fuchs: {
       base: [
-        { shape: 'ellipse', cx: 27.5, cy: 24, rx: 3, ry: 5, type: 'fill' },       // buschiger Schwanz (rechts hinten)
         BODY,
         HEAD,
-        { shape: 'tri', cx: 8, y: 2, w: 5, h: 7, type: 'fill' },                  // spitze Ohren
-        { shape: 'tri', cx: 23, y: 2, w: 5, h: 7, type: 'fill' },
-        { shape: 'rect', x: 4, y: 16.5, w: 2.5, h: 4, type: 'fill' },             // Backen-Fell (flauschig)
-        { shape: 'rect', x: 25, y: 16.5, w: 2.5, h: 4, type: 'fill' },
+        { shape: 'tri', cx: 8, y: 2.5, w: 5.5, h: 7, type: 'fill' },              // spitze Ohren
+        { shape: 'tri', cx: 23, y: 2.5, w: 5.5, h: 7, type: 'fill' },
         FEET[0], FEET[1],
       ],
       detail: [
-        { shape: 'ellipse', cx: 27.5, cy: 19.5, rx: 2, ry: 2, type: 'secondary' }, // helle Schwanzspitze
-        { shape: 'tri', cx: 8, y: 4, w: 2.4, h: 3.6, type: 'secondary' },         // Ohren innen hell
-        { shape: 'tri', cx: 23, y: 4, w: 2.4, h: 3.6, type: 'secondary' },
-        { shape: 'ellipse', cx: 15.5, cy: 20, rx: 4.6, ry: 3.2, type: 'secondary' }, // helle Schnauze
+        { shape: 'tri', cx: 8, y: 4.5, w: 2.8, h: 3.8, type: 'secondary' },       // Ohren innen hell
+        { shape: 'tri', cx: 23, y: 4.5, w: 2.8, h: 3.8, type: 'secondary' },
+        CHIN_SHADE,                                                              // Rundungs-Shading am Kinn
+        MUZZLE,
         BELLY,
-        FACE[0], FACE[1], FACE[2], FACE[3], FACE[4], FACE[5], FACE[6], FACE[7], FACE[8],
+        EYES[0], EYES[1], EYES[2], EYES[3],
+        NOSE, BLUSH[0], BLUSH[1], HIGHLIGHT,
       ],
     },
     katze: {
       base: [
-        { shape: 'ellipse', cx: 27.5, cy: 22, rx: 2.2, ry: 6, type: 'fill' },     // Schwanz hoch
         BODY,
         HEAD,
-        { shape: 'tri', cx: 8.5, y: 3, w: 4.5, h: 6, type: 'fill' },              // Ohren
-        { shape: 'tri', cx: 22.5, y: 3, w: 4.5, h: 6, type: 'fill' },
+        { shape: 'tri', cx: 8.5, y: 3, w: 5, h: 6.5, type: 'fill' },              // Ohren
+        { shape: 'tri', cx: 22.5, y: 3, w: 5, h: 6.5, type: 'fill' },
         FEET[0], FEET[1],
       ],
       detail: [
-        { shape: 'ellipse', cx: 27.5, cy: 16.8, rx: 2, ry: 1.8, type: 'secondary' }, // Schwanzspitze hell
-        { shape: 'tri', cx: 8.5, y: 4.6, w: 2.2, h: 3, type: 'secondary' },       // Ohren innen hell
-        { shape: 'tri', cx: 22.5, y: 4.6, w: 2.2, h: 3, type: 'secondary' },
-        { shape: 'rect', x: 1.5, y: 18, w: 4.5, h: 0.9, type: 'outline' },        // Schnurrhaare
-        { shape: 'rect', x: 1.5, y: 20, w: 4.5, h: 0.9, type: 'outline' },
-        { shape: 'rect', x: 26, y: 18, w: 4.5, h: 0.9, type: 'outline' },
-        { shape: 'rect', x: 26, y: 20, w: 4.5, h: 0.9, type: 'outline' },
-        { shape: 'ellipse', cx: 15.5, cy: 20, rx: 4.2, ry: 2.8, type: 'secondary' }, // helle Schnauze
+        { shape: 'tri', cx: 8.5, y: 5, w: 2.4, h: 3.2, type: 'secondary' },       // Ohren innen hell
+        { shape: 'tri', cx: 22.5, y: 5, w: 2.4, h: 3.2, type: 'secondary' },
+        { shape: 'rect', x: 2.5, y: 19.3, w: 4, h: 0.8, type: 'outline' },        // Schnurrhaare
+        { shape: 'rect', x: 2.5, y: 21, w: 4, h: 0.8, type: 'outline' },
+        { shape: 'rect', x: 25.5, y: 19.3, w: 4, h: 0.8, type: 'outline' },
+        { shape: 'rect', x: 25.5, y: 21, w: 4, h: 0.8, type: 'outline' },
+        CHIN_SHADE,
+        { shape: 'ellipse', cx: 15.5, cy: 20.6, rx: 4.4, ry: 3, type: 'secondary' }, // helle Schnauze
         BELLY,
-        FACE[0], FACE[1], FACE[2], FACE[3], FACE[4], FACE[5], FACE[6], FACE[7], FACE[8],
+        EYES[0], EYES[1], EYES[2], EYES[3],
+        NOSE, BLUSH[0], BLUSH[1], HIGHLIGHT,
       ],
     },
     eevee: {
       base: [
-        { shape: 'ellipse', cx: 15.5, cy: 16.5, rx: 12.5, ry: 10, type: 'secondary' }, // grosser heller Ruff (Kragen)
-        { shape: 'ellipse', cx: 27, cy: 25, rx: 3.5, ry: 4, type: 'fill' },        // buschiger Schwanz
+        { shape: 'ellipse', cx: 15.5, cy: 17, rx: 12.5, ry: 10.5, type: 'secondary' }, // grosser heller Ruff (Kragen)
         BODY,
-        { shape: 'ellipse', cx: 15.5, cy: 14.5, rx: 8, ry: 7.5, type: 'fill' },     // Gesicht über dem Ruff
-        { shape: 'tri', cx: 8, y: 2.5, w: 4, h: 6, type: 'fill' },                // lange Ohren
-        { shape: 'tri', cx: 23, y: 2.5, w: 4, h: 6, type: 'fill' },
+        { shape: 'ellipse', cx: 15.5, cy: 15, rx: 8.5, ry: 8, type: 'fill' },      // Gesicht im Ruff
+        { shape: 'tri', cx: 8, y: 2, w: 4.5, h: 7, type: 'fill' },                 // lange Ohren
+        { shape: 'tri', cx: 23, y: 2, w: 4.5, h: 7, type: 'fill' },
         FEET[0], FEET[1],
       ],
       detail: [
-        { shape: 'tri', cx: 8, y: 2.5, w: 4, h: 2, type: 'shade' },               // dunkle Ohrenspitzen
-        { shape: 'tri', cx: 23, y: 2.5, w: 4, h: 2, type: 'shade' },
-        { shape: 'ellipse', cx: 27.5, cy: 21.5, rx: 2, ry: 1.8, type: 'shade' },   // dunkle Schwanzspitze
-        { shape: 'rect', x: 9.5, y: 11.5, w: 3.2, h: 4, type: 'eye' },             // besonders grosse Augen
-        { shape: 'rect', x: 9.5, y: 11.5, w: 1.4, h: 1.4, type: 'glint' },
-        { shape: 'rect', x: 19.3, y: 11.5, w: 3.2, h: 4, type: 'eye' },
-        { shape: 'rect', x: 19.3, y: 11.5, w: 1.4, h: 1.4, type: 'glint' },
-        { shape: 'ellipse', cx: 15.5, cy: 18, rx: 1, ry: 0.8, type: 'nose' },
-        { shape: 'rect', x: 14.2, y: 19.8, w: 2.6, h: 1, type: 'mouth' },
-        { shape: 'rect', x: 8, y: 17, w: 2, h: 1.2, type: 'blush' },
-        { shape: 'rect', x: 22, y: 17, w: 2, h: 1.2, type: 'blush' },
-        { shape: 'ellipse', cx: 15.5, cy: 27, rx: 3.5, ry: 2.5, type: 'secondary' }, // heller Bauch
-        { shape: 'ellipse', cx: 8, cy: 12, rx: 2.5, ry: 1.5, type: 'highlight' },  // Glanz im Ruff
+        { shape: 'tri', cx: 8, y: 2, w: 4.5, h: 2.2, type: 'shade' },             // dunkle Ohrenspitzen
+        { shape: 'tri', cx: 23, y: 2, w: 4.5, h: 2.2, type: 'shade' },
+        { shape: 'ellipse', cx: 10.5, cy: 14, rx: 2.1, ry: 2.7, type: 'eye' },     // sehr grosse Augen
+        { shape: 'ellipse', cx: 9.7, cy: 12.9, rx: 0.9, ry: 0.9, type: 'glint' },
+        { shape: 'ellipse', cx: 20.5, cy: 14, rx: 2.1, ry: 2.7, type: 'eye' },
+        { shape: 'ellipse', cx: 19.7, cy: 12.9, rx: 0.9, ry: 0.9, type: 'glint' },
+        { shape: 'ellipse', cx: 15.5, cy: 20.5, rx: 6.5, ry: 2.8, type: 'shade' }, // Kinn-Shading
+        { shape: 'ellipse', cx: 15.5, cy: 18.2, rx: 0.9, ry: 0.7, type: 'nose' },
+        { shape: 'ellipse', cx: 8.3, cy: 17.6, rx: 1.3, ry: 0.9, type: 'blush' },
+        { shape: 'ellipse', cx: 22.7, cy: 17.6, rx: 1.3, ry: 0.9, type: 'blush' },
+        { shape: 'ellipse', cx: 15.5, cy: 28.5, rx: 4, ry: 2.5, type: 'secondary' }, // heller Bauch
+        { shape: 'ellipse', cx: 8, cy: 11.5, rx: 2.6, ry: 1.6, type: 'highlight' },  // Glanz im Ruff
       ],
     },
   };
+
+  // Mund als eigene Pixel-Linie (biegt sich je Mood: smile ∪ / frown ∩ / flat).
+  // yEdge = Kante des Mundes; smile senkt die Mitte ab, frown hebt sie an.
+  const MOUTH_Y_EDGE = { fuchs: 21, katze: 21, eevee: 20 };
+  function animalMouthPixels(kind, yEdge) {
+    const px = [];
+    const x0 = 13, x1 = 18;
+    for (let x = x0; x <= x1; x++) {
+      const t = (x - x0) / (x1 - x0);
+      const bend = Math.round(1.5 * Math.sin(Math.PI * t));
+      let y;
+      if (kind === 'smile') y = yEdge + bend;
+      else if (kind === 'frown') y = yEdge + 2 - bend;
+      else y = yEdge + 1;
+      px.push([x, y]);
+    }
+    return px;
+  }
 
   const SPRITE_CACHE = {};
   function maskCells(speciesId) {
@@ -329,22 +348,14 @@
     const cells = maskCells(speciesId);
     if (!cells) return null;
     const f = typeof frame === 'number' ? frame : 0;
-    const mouth = cells.filter((c) => c.type === 'mouth');
+    // Mund neu als Pixel setzen (alte Mund-Zellen entfernen — sie kamen frueher aus dem Detail-Layer)
+    for (let i = cells.length - 1; i >= 0; i--) if (cells[i].type === 'mouth') cells.splice(i, 1);
     if (anim === 'eat' && Math.floor(f / 4) % 2 === 0) {
-      // offener Mund (Kauen): Mund-Zellen durch Kreis ersetzen
-      for (let i = cells.length - 1; i >= 0; i--) if (cells[i].type === 'mouth') cells.splice(i, 1);
-      for (const [x, y] of mouthDisc(15.5, 21, 2.2)) cells.push({ x, y, type: 'mouth' });
-    } else if (mouth.length > 0) {
-      const kind = mouthForMood(mood).kind;
-      if (kind !== 'flat') {
-        const xs = mouth.map((c) => c.x);
-        const minX = Math.min.apply(null, xs), maxX = Math.max.apply(null, xs);
-        const span = Math.max(1, maxX - minX);
-        for (const c of mouth) {
-          const t = (c.x - minX + 0.5) / (span + 1);
-          const bend = Math.round(1.2 * Math.sin(Math.PI * t));
-          c.y = kind === 'smile' ? c.y + bend : c.y - bend;
-        }
+      // offener Mund (Kauen): Kreis statt Linie
+      for (const [x, y] of mouthDisc(15.5, 21.5, 2.2)) cells.push({ x, y, type: 'mouth' });
+    } else {
+      for (const [x, y] of animalMouthPixels(mouthForMood(mood).kind, MOUTH_Y_EDGE[speciesId] || 21)) {
+        cells.push({ x, y, type: 'mouth' });
       }
     }
     if (blink || anim === 'sleep') for (const c of cells) if (c.type === 'eye') c.type = 'outline';
