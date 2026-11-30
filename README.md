@@ -3,21 +3,22 @@
 Pixeliger Office-Companion im Tamagotchi-Stil — Manifest-V3-Browser-Extension (Chrome/Edge/Firefox, lokal-first) plus selbst gehosteter Sync-Server (Express + Postgres + Authentik OIDC, optional lokale Argon2id-Auth).
 
 - Konzept & Spezifikation: [docs/HANDOVER.md](docs/HANDOVER.md)
+- Feature-Plan / Roadmap: [docs/FEATURE-PLAN.md](docs/FEATURE-PLAN.md)
 - Server-Architektur: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
 - Server-Setup & Deploy: [docs/DEPLOY.md](docs/DEPLOY.md)
 
 ## Tests
 
 ```bash
-npm test                  # Extension-Unit-Tests (21/21)
-npm run test:background   # MV3-Background in simuliertem Service Worker: Message-Hub, Alarme, Pairing, Firefox-Modus (13/13)
+npm test                  # Extension-Unit-Tests inkl. UI/Mobile-Guards (29/29)
+npm run test:background   # MV3-Background in simuliertem Service Worker: Message-Hub, Alarme, Pairing, Firefox-Modus (16/16)
 npm run test:server       # Server-Lib-Unit-Tests (10/10, braucht: npm install --prefix server)
 npm run test:integration  # Integrationstest: Server in-process gegen echte Postgres (32/32, braucht DATABASE_URL)
 npm run test:all          # alles zusammen
 
 ## Web-App (Dashboard auf dem Server)
 
-Nach dem Login (`/` bzw. SSO via Authentik) zeigt die Webseite ein Dashboard: Companion anlegen/ändern (Name, Spezies, Farbe — serverseitig validiert in `server/lib/species.js`) inkl. Live-Vorschau und Stats, sowie **Extension-Download & Pairing**:
+Nach dem Login (`/` bzw. SSO via Authentik) zeigt die Webseite ein Dashboard im Retro-8-Bit-Look: Companion anlegen/ändern (Name, **Spezies als Sprite-Karten**, Farbe — serverseitig validiert in `server/lib/species.js`) inkl. animierter Live-Vorschau und Stats, **Geräte-Liste mit Widerrufen** (`GET /api/devices`, `POST /api/devices/revoke`), sowie **Extension-Download & Pairing**. Das Dashboard ist als **PWA** installierbar (mobil: `manifest.webmanifest` + `sw.js` + Icons, viewport/theme-color, Touch-Targets ≥ 44 px):
 
 - `GET /api/species`, `GET /api/me` (Session), `POST /api/companion` (Session) — Companion wird in `sync_state` gespeichert und über den Whitelist-Sync an gepaarte Extensions geliefert
 - `GET /download/office-buddy-chrome.zip` + `GET /download/office-buddy-firefox.xpi` — Pakete werden beim Image-Build von `scripts/pack-extensions.sh` nach `server/web/download/` gebaut (lokal: `bash scripts/pack-extensions.sh`)

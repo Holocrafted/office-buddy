@@ -59,7 +59,7 @@ extension/
     minigame.html/.js      # Reaktionsspiel im Tab
     burn.html/.js          # Sorgen loswerden + Burn-Animation
     calendar.js/.html/.js   # lokaler Kalender: ICS-Parser, manuelle Termine, .ics-Import (nie gesynct) + Benachrichtigungen
-    render.js              # 8-Bit-Pixel-Renderer 32×32: Front-View-Chibi (grosser Kopf) für alle Spezies + Anim-Zustände idle/happy/sleep/sit/eat/pet/walk; sprites.html = Dev-Übersicht
+    render.js              # 8-Bit-Pixel-Renderer 32×32: Retro-Pixel-Maps (String-Zeilen) für alle 4 Spezies + Anim-Zustände idle/happy/sleep/sit/eat/pet/walk; sprites.html = Dev-Übersicht
     api.js                 # runtime.sendMessage Client
     styles.css
 tests/run-tests.js         # npm test
@@ -103,7 +103,7 @@ Firefox-Dev-Load: `cp -r extension /tmp/ob-ff && cp extension/manifest.firefox.j
 | Server-Stack | REST + SQLite/Postgres, TLS via Reverse Proxy | Node/Express vs. FastAPI; WS/SSE für Arena |
 | Sync-Konflikte | nicht definiert | last-write-wins vs. per-Feld-Merge, Offline-Queue, Sync-Rhythmus |
 | Multi-Device | 1 Companion pro Account | Sync alle 5 Min vs. beim Schließen |
-| Mobile | nicht geplant | PWA später? |
+| Mobile | Web-Dashboard als PWA installierbar (v0.4.0: manifest.webmanifest + sw.js + Icons), viewport-Meta auf allen Extension-Seiten, Touch-Targets ≥ 44 px, Guard-Test in npm test | Extension auf Android (Firefox Mobile) später prüfen |
 | Store-Listings | nötig für alle 3 Browser | Chrome Web Store / Edge Add-ons / AMO; Firefox-Packaging mit manifest.firefox.json |
 | DSGVO | DS + Impressum + Account-Löschung | Texte ausformulieren, AVV falls externe Dienste |
 | Reminder-Settings | Defaults 60/90 Min | UI zum Anpassen, "Nicht stören"/Pausieren |

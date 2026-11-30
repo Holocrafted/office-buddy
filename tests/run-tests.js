@@ -499,6 +499,39 @@ test('calendar: addManual/removeManual + upcoming (Horizon, laufende Events) + t
   assertEq(Calendar.fmtTime(now), '12:00', 'fmtTime');
 });
 
+/* ---------- UI: Mobile/Viewport-Guard ---------- */
+
+test('ui: alle Extension-Seiten (ui/*.html) haben viewport + theme-color (Mobile/Popup)', () => {
+  const dir = path.join(__dirname, '..', 'extension', 'ui');
+  const pages = fs.readdirSync(dir).filter((f) => f.endsWith('.html'));
+  assert(pages.length >= 7, 'mindestens 7 UI-Seiten, gefunden: ' + pages.join(','));
+  for (const f of pages) {
+    const html = fs.readFileSync(path.join(dir, f), 'utf8');
+    assert(/<meta name="viewport" content="width=device-width/.test(html), f + ': viewport-Meta fehlt');
+    assert(/<meta name="theme-color"/.test(html), f + ': theme-color fehlt');
+  }
+});
+
+test('ui: Web-Dashboard (server/web) ist PWA/mobile-ready (viewport, manifest, sw, icons)', () => {
+  const web = path.join(__dirname, '..', 'server', 'web');
+  for (const f of ['index.html', 'verbinden.html']) {
+    const html = fs.readFileSync(path.join(web, f), 'utf8');
+    assert(/<meta name="viewport" content="width=device-width/.test(html), f + ': viewport-Meta fehlt');
+    assert(/<meta name="theme-color"/.test(html), f + ': theme-color fehlt');
+  }
+  const index = fs.readFileSync(path.join(web, 'index.html'), 'utf8');
+  assert(/rel="manifest"/.test(index), 'index.html: manifest-Link fehlt');
+  const man = JSON.parse(fs.readFileSync(path.join(web, 'manifest.webmanifest'), 'utf8'));
+  assertEq(man.display, 'standalone', 'manifest: display standalone');
+  assertEq(man.theme_color, '#14161f', 'manifest: theme_color');
+  for (const icon of man.icons) {
+    assert(fs.existsSync(path.join(web, icon.src.replace(/^\//, ''))), 'icon fehlt: ' + icon.src);
+  }
+  assert(fs.existsSync(path.join(web, 'sw.js')), 'sw.js fehlt');
+  const sw = fs.readFileSync(path.join(web, 'sw.js'), 'utf8');
+  assert(sw.indexOf('/api/') !== -1, 'sw.js: API-Pfade müssen network-only sein');
+});
+
 /* ---------- Runner ---------- */
 
 (async () => {
