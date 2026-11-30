@@ -25,6 +25,17 @@ Nach dem Login (`/` bzw. SSO via Authentik) zeigt die Webseite ein Dashboard im 
 - „Gerät verbinden“: `POST /api/pairing/register` → Tab `/extension/verbinden?t=…` claimt den Token mit der Session; die Extension pollt `GET /api/pairing/poll`
 - Extension-Optionen (`ui/options.html`): `serverUrl` setzen — erst dann öffnet die Extension beim Installieren automatisch das Pairing-Tab
 
+## Minigames (Extension)
+
+Über „🎮 Minigames“ im Popup kommt man zum Hub (`ui/games.html`) mit Best-Scores. Vier Spiele, jeweils mit Companion-Sprite (als Spielfigur bzw. Decal) und XP über den `gameResult`-Hub im Background (+10 % wenn der Companion `happy` ist, Best-Score lokal in `games`):
+
+- **Klick bei Grün** (`minigame.html`): Reaktionsspiel, 5 Runden
+- **Jump & Run** (`jump.html`): Side-Scroller — der Companion rennt selbst, Level alle 400 px (schneller, engere Lücken, mehr Hindernisse, Doppelsprung ab L4); Tap/Klick/Leertaste = springen
+- **VS Tickets & Staub** (`battle.html`): Wellen-Battle — Companion saugt automatisch, per Klick Vakuum-Flächenschaden (Cooldown), 🧹-Türme auf Slots (Punkte pro Kill); Gegner: 📄 Tickets, 🌫️ Staub, 📋 Boss jede 5. Welle; 3 Herzen
+- **Farm** (`farm.html`): 4×3-Felder, Drag&Drop **und** Tap-to-plant (mobil), Gießen (🚿) = 2× Wachstum + 25 % XP, zeitstempelbasiertes Wachstum (offline-tauglich), Farm-Level schalten neue Kulturen frei (🥕 L1, 🍅 L2, 🎃 L3, 🍉 L5), Companion als Decal im Farm-Bereich; Zustand persistent in `farm`
+
+Reine Spielregeln liegen als testbare UMD-Libs in `extension/lib/{gamerun,battle,farm}.js`.
+
 ## Admin-Panel (`/admin`)
 
 Nur für Admins (ENV `ADMIN_USERNAMES` — kommagetrennte Usernamen/Display-Namen — oder per Admin-API vergeben; alle `/api/admin/*`-Routen verlangen `is_admin`):

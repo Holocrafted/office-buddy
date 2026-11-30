@@ -16,6 +16,7 @@ Stand: `build` (PR #2), Version **v0.4.0**. Spezifikation: [HANDOVER.md](HANDOVE
 - Extension-Downloads (`/download/`), Pairing-Seite `/extension/verbinden`
 - **PWA**: `manifest.webmanifest` + `sw.js` (Cache-first-Shell, API network-only) + Icons — mobil installierbar ("Zum Home-Bildschirm"), Dark Theme, `theme-color`
 - **Admin-Panel** (`/admin`, Session + `is_admin` via ENV `ADMIN_USERNAMES` oder Admin-API): Übersicht, Registrierung an/aus (`registration_open`), **Einladungsmodell** (invite-only; Codes `OB-XXXX-XXXX-XXXX`, nur SHA-256 in DB, TTL/max_uses/revoke), Benutzerverwaltung (Admin-Flag, Account-Löschung mit Kaskade), Sprite-Debug-Seite
+- **Minigames erweitert** (Extension): Hub `games.html` + **Jump & Run** (Level mit steigender Schwierigkeit, Companion als Spielfigur), **Companion VS Tickets & Staub** (Wellen-Battle, Vakuum + 🧹-Türme, 3 Herzen, Boss jede 5. Welle), **Farm** (4×3-Grid, Drag&Drop + Tap, Gießen-Boost, zeitstempelbasiertes Offline-Wachstum, Level-Unlocks 🥕🍅🎃🍉). Companion-Sprite in jedem Spiel; XP/Best-Scores über `gameResult`-Hub. Regeln als UMD-Libs (`gamerun/battle/farm.js`) mit Unit-Tests
 - **Sozial** (`/social` in der Web-App): Freunde (Anfrage/Annehmen/Entfernen, Gegenanfrage auto-accept), Nachrichten (friends-only, serverseitig, max 2000 Zeichen, read-Tracking), Companion-Besuche (protokolliert + Sprite-Ansicht des fremden Companions), Bestenliste global/Freunde nach XP (nur whitelisted Companion-Felder)
 
 **Mobile-UX:** viewport-Meta auf allen Extension-Seiten und im Web, Touch-Targets ≥ 44 px, flüssige Breite (max 480 px), `safe-area-inset`, 16-px-Inputs (kein iOS-Zoom), `touch-action: manipulation`, Guard-Test in `npm test`.
@@ -34,7 +35,7 @@ Stand: `build` (PR #2), Version **v0.4.0**. Spezifikation: [HANDOVER.md](HANDOVE
 | P1 | Reminder-Settings-UI (Intervall, „Nicht stören") | klein | Defaults heute fix 60/90 min; lokal, nie gesendet |
 | P1 | Sync-Konflikte definieren (last-write-wins vs. per-Feld-Merge, Offline-Queue) | mittel | HANDOVER §6 offen |
 | P1 | DSGVO-Texte + Impressum auf der gehosteten Seite | klein | Account-Löschung existiert bereits serverseitig |
-| P2 | Arena-Modus (rundenbasierte Kämpfe, asynchron über Server, Rangliste nur Stats) | gross | Mapping Care-Stats→Kampfwerte, HP-Modell, WS/SSE-Live |
+| P2 | Arena-Modus (rundenbasierte PvP-Kämpfe, asynchron über Server, WS/SSE-Live) | gross | Mapping Care-Stats→Kampfwerte, HP-Modell, Sync-Protokoll, Balancing — Wellen-Battle gegen Office-Gegner ist als lokales Minigame gebaut |
 | P2 | Social-Erweiterung (Arena-Einladungen, Blockieren/Moderation, E2E-Chat) | mittel | Basis-Features (Freunde/Nachrichten/Besuche/Bestenliste) sind in v0.4.0 gebaut |
 | P2 | Sound (kleine 8-Bit-SFX: Füttern, Level-up, Alarm) | mittel | lokal in der Extension, mute-Option |
 | P3 | Künstler-Pixel-Art (32×32 Sheets + JSON-Atlas, Lizenz exklusiv) | extern | Dev-Sprites bleiben bis dahin (HANDOVER §2.8) |

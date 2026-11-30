@@ -17,6 +17,7 @@
     create: (name, speciesId, color) => send({ type: 'create', name, speciesId, color }),
     care: (action) => send({ type: 'care', action }),
     minigameResult: (roundScores) => send({ type: 'minigameResult', roundScores }),
+    gameResult: (game, xp, score) => send({ type: 'gameResult', game, xp, score }),
     recordMood: (mood) => send({ type: 'recordMood', mood }),
     syncStatus: () => send({ type: 'syncStatus' }),
     syncNow: () => send({ type: 'syncNow' }),

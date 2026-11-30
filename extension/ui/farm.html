@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14161f">
+  <title>Office Buddy — Farm</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <h1>Farm</h1>
+  <p class="hint">Saatgut auf ein Feld ziehen (oder antippen &amp; Feld antippen) = pflanzen · 🚿 = gießen (2× Wachstum, +25% XP) · reife Ernte antippen = ernten. Wachstum läuft offline weiter.</p>
+
+  <div class="farm-top">
+    <div>
+      <div class="farm-level" id="farm-level"></div>
+      <div class="bar farm-xpbar"><div id="farm-xpbar-fill"></div></div>
+    </div>
+    <canvas id="buddy-decal" width="64" height="64"></canvas>
+  </div>
+
+  <h2>Saatgut</h2>
+  <div class="seed-bar" id="seed-bar"></div>
+
+  <h2>Werkzeuge</h2>
+  <div class="buttons" style="margin-top:4px">
+    <button class="secondary" id="tool-water">🚿 Gießen</button>
+  </div>
+
+  <h2>Felder</h2>
+  <div class="farm-grid" id="farm-grid"></div>
+
+  <div class="buttons">
+    <button class="secondary" id="back">← Minigames</button>
+  </div>
+  <p id="msg"></p>
+
+  <script src="../lib/state.js"></script>
+  <script src="../lib/storage.js"></script>
+  <script src="../lib/farm.js"></script>
+  <script src="api.js"></script>
+  <script src="render.js"></script>
+  <script src="farm.js"></script>
+</body>
+</html>

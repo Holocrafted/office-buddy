@@ -283,6 +283,32 @@ async function handleMessage(msg) {
       syncPush();
       return { ok: true, result, companion };
     }
+    case 'gameResult': {
+      // generisches XP-Ergebnis der Minigames (reaction/jump/battle/farm) + Best-Score lokal
+      const companion = await getCompanion();
+      if (!companion) return { ok: false, error: 'no companion' };
+      const GAMES = ['reaction', 'jump', 'battle', 'farm'];
+      const game = String(msg.game || '');
+      if (GAMES.indexOf(game) === -1) return { ok: false, error: 'unknown game: ' + game };
+      let xp = Math.round(Number(msg.xp) || 0);
+      if (!isFinite(xp) || xp < 0) xp = 0;
+      if (companion.mood === 'happy') xp = Math.round(xp * 1.1); // +10% wenn happy
+      xp = Math.min(xp, 1000); // Deckel greift nach dem Bonus
+      State.addXp(companion, xp);
+      companion.mood = State.moodFromStats(companion.stats);
+      await saveCompanion(companion);
+      const games = (await Storage.get(Storage.KEYS.games)) || {};
+      const g = games[game] || { best: 0, plays: 0 };
+      g.plays = (g.plays || 0) + 1;
+      g.lastAt = Date.now();
+      g.lastXp = xp;
+      const score = Math.max(0, Math.floor(Number(msg.score) || 0));
+      if (score > (g.best || 0)) g.best = score;
+      games[game] = g;
+      await Storage.set(Storage.KEYS.games, games);
+      syncPush();
+      return { ok: true, game, xp, best: g.best, companion };
+    }
     case 'syncStatus': {
       return await syncStatus();
     }
