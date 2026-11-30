@@ -61,6 +61,7 @@ function client() {
 let web;
 let anon;
 let admin;
+let adminReg; // eigener Client fuer die Admin-Registrierung, damit `anon` wirklich anonym bleibt
 let deviceTokenValue;
 let syncUpdatedAt;
 
@@ -279,7 +280,7 @@ test('GET /api/sync nach Widerruf → 401 revoked', async () => {
 /* ---------- Admin-Panel + Einladungsmodell ---------- */
 
 test('admin: itest_admin (ENV ADMIN_USERNAMES) registrieren + login → /api/me isAdmin=true', async () => {
-  let r = await anon('/api/auth/register', { method: 'POST', body: { username: 'itest_admin', password: 'admin-passwort-123' } });
+  let r = await adminReg('/api/auth/register', { method: 'POST', body: { username: 'itest_admin', password: 'admin-passwort-123' } });
   assertEq(r.status, 200, 'register admin ' + JSON.stringify(r.json));
   r = await admin('/api/auth/login', { method: 'POST', body: { username: 'itest_admin', password: 'admin-passwort-123' } });
   assertEq(r.status, 200, 'login admin');
@@ -370,6 +371,7 @@ test('admin: users list + toggle-admin + delete (nicht sich selbst)', async () =
   web = client();
   anon = client();
   admin = client();
+  adminReg = client();
 
   let passed = 0;
   const failures = [];
