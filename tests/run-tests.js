@@ -513,9 +513,9 @@ test('ui: alle Extension-Seiten (ui/*.html) haben viewport + theme-color (Mobile
   }
 });
 
-test('ui: Admin-Panel (server/web/admin.html, admin/sprites.html) hat viewport + theme-color', () => {
+test('ui: Admin-Panel + Sozial-Seite (server/web) haben viewport + theme-color', () => {
   const web = path.join(__dirname, '..', 'server', 'web');
-  for (const f of ['admin.html', path.join('admin', 'sprites.html')]) {
+  for (const f of ['admin.html', path.join('admin', 'sprites.html'), 'social.html']) {
     const html = fs.readFileSync(path.join(web, f), 'utf8');
     assert(/<meta name="viewport" content="width=device-width/.test(html), f + ': viewport-Meta fehlt');
     assert(/<meta name="theme-color"/.test(html), f + ': theme-color fehlt');

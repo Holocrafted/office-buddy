@@ -16,6 +16,8 @@ const SHELL = [
   '/admin.js',
   '/admin/sprites.html',
   '/admin/sprites.js',
+  '/social.html',
+  '/social.js',
   '/manifest.webmanifest',
   '/icons/favicon-32.png',
   '/icons/icon-192.png',

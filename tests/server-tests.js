@@ -11,6 +11,7 @@ const password = require('../server/lib/password.js');
 const species = require('../server/lib/species.js');
 const invitations = require('../server/lib/invitations.js');
 const settings = require('../server/lib/settings.js');
+const social = require('../server/lib/social.js');
 
 const tests = [];
 function test(name, fn) { tests.push({ name, fn }); }
@@ -170,6 +171,75 @@ test('settings: registration_open Default true, "false" sperrt, ENV-Seed REGISTR
   } finally {
     if (old === undefined) delete process.env.REGISTRATION_OPEN; else process.env.REGISTRATION_OPEN = old;
   }
+});
+
+/* ---------- social (Freunde/Nachrichten/Bestenliste/Besuche — reine Helfer) ---------- */
+
+test('social: pair kanonisch (a<b), otherUser, isPendingIncoming', () => {
+  assertEq(JSON.stringify(social.pair(5, 2)), JSON.stringify([2, 5]), 'pair sortiert');
+  assertEq(JSON.stringify(social.pair(2, 5)), JSON.stringify([2, 5]), 'pair idempotent');
+  assertEq(social.otherUser({ user_a: 2, user_b: 5 }, 2), 5, 'otherUser a');
+  assertEq(social.otherUser({ user_a: 2, user_b: 5 }, 5), 2, 'otherUser b');
+  assert(social.isPendingIncoming({ status: 'pending', requested_by: 5 }, 2) === true, 'incoming für 2');
+  assert(social.isPendingIncoming({ status: 'pending', requested_by: 2 }, 2) === false, 'eigene Anfrage nicht incoming');
+  assert(social.isPendingIncoming({ status: 'accepted', requested_by: 5 }, 2) === false, 'accepted nicht incoming');
+});
+
+test('social: validateMessage — trim, 1..2000 Zeichen', () => {
+  assert(social.validateMessage('  hallo  ').ok === true, 'ok');
+  assertEq(social.validateMessage('  hallo  ').value, 'hallo', 'getrimmt');
+  assert(social.validateMessage('').ok === false, 'leer abgelehnt');
+  assert(social.validateMessage('   ').ok === false, 'whitespace abgelehnt');
+  assert(social.validateMessage(null).ok === false, 'null abgelehnt');
+  assert(social.validateMessage('x'.repeat(2000)).ok === true, '2000 ok');
+  assert(social.validateMessage('x'.repeat(2001)).ok === false, '2001 abgelehnt');
+  assertEq(social.MESSAGE_MAX, 2000, 'MESSAGE_MAX');
+});
+
+test('social: leaderboard — sortiert XP desc, Level desc, Name; rank + limit (default 20, max 100)', () => {
+  const entries = [
+    { userId: 1, name: 'B', xp: 100, level: 2 },
+    { userId: 2, name: 'A', xp: 300, level: 1 },
+    { userId: 3, name: 'C', xp: 300, level: 5 },
+    { userId: 4, name: 'D', xp: 50, level: 9 },
+  ];
+  const lb = social.leaderboard(entries, 10);
+  assertEq(lb.map((e) => e.userId).join(','), '3,2,1,4', 'XP desc, Level-Tiebreak (3 vor 2)');
+  assertEq(lb[0].rank, 1, 'rank ab 1');
+  assertEq(social.leaderboard(entries).length, 4, 'default limit reicht');
+  const many = Array.from({ length: 150 }, (_, i) => ({ userId: i, xp: i }));
+  assertEq(social.leaderboard(many).length, 20, 'default limit 20');
+  assertEq(social.leaderboard(many, 500).length, 100, 'limit gedeckelt auf 100');
+  assertEq(social.leaderboard(many, 5)[0].userId, 149, 'höchste XP zuerst');
+});
+
+test('social: inbox — eine Zeile pro Partner, unread nur eingehend, neueste zuerst', () => {
+  const rows = [
+    { id: 1, from_user: 2, to_user: 1, body: 'hi', created_at: 100, read_at: null },
+    { id: 2, from_user: 1, to_user: 2, body: 'moin', created_at: 200, read_at: null },
+    { id: 3, from_user: 2, to_user: 1, body: 'noch was', created_at: 300, read_at: 250 },
+    { id: 4, from_user: 3, to_user: 1, body: 'von drittem', created_at: 150, read_at: null },
+  ];
+  const convs = social.inbox(rows, 1);
+  assertEq(convs.length, 2, 'zwei Partner');
+  const c2 = convs.find((c) => c.partnerId === 2);
+  assertEq(c2.unread, 1, 'nur ungelesene eingehende zählen (id1 unread, id3 read)');
+  assertEq(c2.last.body, 'noch was', 'neueste Nachricht als last');
+  assertEq(convs[0].partnerId, 2, 'neueste zuerst (300 > 150)');
+});
+
+test('social: visitStats — Aggregation pro Besucher, nur eigene Visits', () => {
+  const rows = [
+    { visitor: 2, owner: 1, created_at: 100 },
+    { visitor: 2, owner: 1, created_at: 300 },
+    { visitor: 3, owner: 1, created_at: 200 },
+    { visitor: 2, owner: 9, created_at: 999 }, // anderer Owner -> ignorieren
+  ];
+  const stats = social.visitStats(rows, 1);
+  assertEq(stats.length, 2, 'zwei Besucher');
+  assertEq(stats[0].userId, 2, 'meiste/neueste zuerst');
+  assertEq(stats[0].count, 2, 'count aggregiert');
+  assertEq(stats[0].lastAt, 300, 'lastAt max');
 });
 
 /* ---------- Runner ---------- */

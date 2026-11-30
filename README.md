@@ -34,6 +34,15 @@ Nur für Admins (ENV `ADMIN_USERNAMES` — kommagetrennte Usernamen/Display-Name
 - **Einladungen**: erstellen (TTL in Stunden optional, max. Nutzungen) — der Code (`OB-XXXX-XXXX-XXXX`) wird genau einmal angezeigt und nur als SHA-256-Hash gespeichert; Liste mit Widerrufen
 - **Benutzer**: Liste mit Admin-Badge/Gerätezahl/Companion, Admin-Status setzen/entziehen, Account löschen (löscht alle serverseitigen Daten: sync_state, device_tokens, pairing_tokens, invitations)
 - **Sprite-Debug**: die 8-Bit-Sprite-Übersicht liegt jetzt hier (`/admin/sprites.html`, iframe im Panel; Vendor-Dateien kommen aus `scripts/pack-extensions.sh` → `server/web/vendor/`)
+
+## Sozial (`/social`)
+
+Sozial-Features leben in der Web-App (Extension bleibt lokal-first; Sync-Whitelist unverändert — es werden keine Sozialdaten zur Extension gesendet):
+
+- **Freunde**: Anfrage per Benutzername (`POST /api/social/requests`), Gegenanfrage akzeptiert automatisch; Annehmen/Ablehnen (`/api/social/requests/:id/accept|decline`), Entfernen (`DELETE /api/social/friends/:userId`)
+- **Nachrichten**: nur zwischen accepted friends, serverseitig gespeichert, max. 2000 Zeichen (`GET /api/social/messages?with=<id>` markiert gelesen, `GET /api/social/inbox` mit unread-Count, `POST /api/social/messages`)
+- **Companion-Besuche**: `POST /api/social/visit/:userId` protokolliert den Besuch und liefert das Companion-Profil des Freunds (nur whitelisted Felder); `GET /api/social/visits` listet Besucher; in der UI (`/social`) wird der fremde Companion als Sprite gerendert
+- **Bestenliste**: `GET /api/social/leaderboard?scope=global|friends` — nur Statistiken (Level/XP + Companion-Identität), sortiert nach XP; nie Burn/Kalender/Mood-Log
 ```
 
 Integrationstest lokal (Postgres z. B. per `docker run -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=office_buddy_test postgres:16-alpine`):

@@ -19,6 +19,7 @@ Pixeliger Office-Companion im Tamagotchi-Stil: Man interagiert mit ihm, er level
 9. **Tech-Stack Extension**: Vanilla JS, kein Build-Schritt. Zwei Manifeste: `manifest.json` (Chrome/Edge: `background.service_worker` + `side_panel`) und `manifest.firefox.json` (Firefox: `background.scripts`, Popup). Lib-Module UMD-artig (laufen als Classic Script in der Extension UND in Node für Tests).
 10. **Tech-Stack Server (Phase 2)**: REST-API (Node/Express oder Python/FastAPI — offen), SQLite oder PostgreSQL, statisches Web-Frontend hinter nginx/Caddy mit TLS (nur HTTPS). Auth: Passwort-Hash Argon2id, Session für Web, scoped Bearer-Token für Extension. Sync per REST mit `lastSync`-Deltas, später WebSocket/SSE für Arena-Live.
 11. **Sicherheit / DSGVO**: HTTPS only, Rate-Limiting auf Login/Sync, Token-Ablauf, Geräte widerrufbar, Account-Löschung löscht alle serverseitigen Daten. Datenschutzerklärung + Impressum auf der gehosteten Seite. Datenminimierung ist bewusstes Feature (keine Journals/Kalender serverseitig).
+13. **Social (v0.4.0, Web-App `/social`)**: Freundschaften als kanonische Paare (min,max) in `friendships` (pending/accepted, Gegenanfrage auto-accept); `messages` nur zwischen accepted friends, serverseitig, max 2000 Zeichen, read-Tracking; `visits` protokolliert Companion-Besuche; Bestenliste global/friends nach XP, veröffentlicht nur whitelisted Companion-Felder (nie Burn/ICS/Mood-Log). Sozialdaten verlassen den Server nicht Richtung Extension (Whitelist unverändert).
 12. **Admin-Panel (v0.4.0)**: `/admin` (Session + `is_admin`). Admins über ENV `ADMIN_USERNAMES` (local_username/display_name, case-insensitive; bei Login/OIDC-Callback synchronisiert) oder per Admin-API (`toggle-admin`). Einstellungen in `settings`-Tabelle (`registration_open`, Seed via ENV `REGISTRATION_OPEN`). **Einladungsmodell**: bei `registration_open=false` ist `POST /api/auth/register` nur mit gültigem Code möglich; Codes `OB-XXXX-XXXX-XXXX`, nur SHA-256-Hash in `invitations`, einmalige Anzeige bei Erstellung, TTL + max_uses + revoke. Admin-APIs: overview, settings, users (list/toggle-admin/delete mit Kaskade), invitations (list/create/revoke). Sprite-Debug (`/admin/sprites.html`) liegt im Admin-Panel, nicht mehr in der Extension. OIDC-Accounts sind vom Invite-Modell nicht betroffen (Authentik verwaltet die Accounts).
 
 ## 3. Architektur (Überblick)
@@ -97,8 +98,8 @@ Firefox-Dev-Load: `cp -r extension /tmp/ob-ff && cp extension/manifest.firefox.j
 | Thema | Stand | Offen |
 |---|---|---|
 | Arena-Kampf | rundenbasiert, asynchron über Server | Moves/Angriffe, Mapping Care-Stats→Kampfwerte, HP-Modell, Sync-Protokoll, Balancing |
-| Rangliste | meldet nur Stats | welche Stats, Zeitraum, Freunde vs. global |
-| Social | Freunde, Besuchen, Chat, Einladungen | Raum-Einrichtung (später), Blockieren/Moderation, Chat serverseitig vs. E2E |
+| Rangliste | **gebaut (v0.4.0)**: `/api/social/leaderboard?scope=global|friends`, sortiert nach XP, nur whitelisted Companion-Felder | Zeitraum/weitere Stats offen |
+| Social | **Freunde + Nachrichten + Besuche gebaut (v0.4.0)** in der Web-App (`/social`): Anfrage/Annehmen, messages friends-only serverseitig (max 2000 Zeichen), Besuche protokolliert + Profil, Bestenliste; Arena-Einladungen offen | Raum-Einrichtung (später), Blockieren/Moderation, Chat E2E |
 | Kalender | manuell + lokaler ICS | Re-Read-Intervall, mehrere ICS-Quellen, Mapping Termin→Reminder |
 | Farbgebung | Varianten pro Spezies | vorgerenderte Paletten vs. Runtime-Recolor (mit Künstler:innen klären) |
 | Server-Stack | REST + SQLite/Postgres, TLS via Reverse Proxy | Node/Express vs. FastAPI; WS/SSE für Arena |
