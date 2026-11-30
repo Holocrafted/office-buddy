@@ -1,5 +1,5 @@
 /*
- * tests/run-tests.js — 20 Node-Tests (npm test → 20/20).
+ * tests/run-tests.js — 21 Node-Tests (npm test → 21/21).
  * Bereiche: state (create/tick/care/level/clamp), species (Schleim/Fuchs/Evee/Katze),
  * render (mouthForMood, 32×32-Pixel-Sprites: Palette/Zellen/Masken/Fake-Canvas),
  * burn (classify, kein Text im Ergebnis, Source-Guard),
@@ -16,6 +16,7 @@ const Render = require('../extension/ui/render.js');
 const Minigame = require('../extension/lib/minigame.js');
 const Burn = require('../extension/lib/burn.js');
 const Sync = require('../extension/lib/sync.js');
+const Reminders = require('../extension/lib/reminders.js');
 
 const tests = [];
 function test(name, fn) { tests.push({ name, fn }); }
@@ -198,6 +199,36 @@ test('render: drawCompanion zeichnet Fuchs als Pixel-Sprite (Fake-Canvas)', () =
   Render.drawCompanion(canvas, { speciesId: 'fuchs', color: '#e8833a', mood: 'happy', frame: 0 });
   assert(calls.filter((c) => c === 'fillRect').length > 100, 'viele Pixel, war: ' + calls.filter((c) => c === 'fillRect').length);
   assertEq(ctx.imageSmoothingEnabled, false, 'Smoothing aus');
+});
+
+/* ---------- reminders (Trinken/Pause-Erinnerungen) ---------- */
+
+test('reminders: setupReminders legt drink(60min)/break(90min)-Alarme an; Alarm -> Notification; Klick -> Popup', () => {
+  const created = [];
+  const notifications = [];
+  const clickListeners = [];
+  let fired = null;
+  const alarmsApi = {
+    create: (name, opts) => created.push({ name, opts }),
+    onAlarm: { addListener: (fn) => { fired = fn; } },
+  };
+  const notificationsApi = {
+    create: (id, opts) => notifications.push({ id, opts }),
+    onClicked: { addListener: (fn) => clickListeners.push(fn) },
+  };
+  let popupOpened = false;
+  const actionApi = { openPopup: () => { popupOpened = true; } };
+  Reminders.setupReminders(alarmsApi, notificationsApi, actionApi, undefined);
+  assert(created.some((a) => a.name === 'reminder:drink' && a.opts.periodInMinutes === 60), 'drink-Alarm 60 min');
+  assert(created.some((a) => a.name === 'reminder:break' && a.opts.periodInMinutes === 90), 'break-Alarm 90 min');
+  fired({ name: 'reminder:drink' });
+  assertEq(notifications.length, 1, 'eine Notification bei Alarm');
+  assertEq(notifications[0].opts.title, 'Wasser trinken!', 'Titel deutsch');
+  assert(clickListeners.length > 0, 'onClicked registriert');
+  clickListeners[0]('x');
+  assert(popupOpened, 'Klick auf Notification öffnet Popup');
+  fired({ name: 'reminder:break' });
+  assertEq(notifications[1].opts.title, 'Bildschirmpause!', 'break-Notification');
 });
 
 /* ---------- burn ---------- */
