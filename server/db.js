@@ -34,6 +34,23 @@ const SCHEMA = `
     data TEXT NOT NULL,
     updated_at BIGINT NOT NULL
   );
+  -- Admin-Panel (v0.4.0): Admin-Flag, Einstellungen (Key/Value) + Einladungen
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE IF NOT EXISTS settings (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL,
+    updated_at BIGINT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS invitations (
+    id SERIAL PRIMARY KEY,
+    code_hash TEXT UNIQUE NOT NULL,
+    created_by INTEGER REFERENCES users(id),
+    created_at BIGINT NOT NULL,
+    expires_at BIGINT,
+    max_uses INTEGER NOT NULL DEFAULT 1,
+    used_count INTEGER NOT NULL DEFAULT 0,
+    revoked INTEGER NOT NULL DEFAULT 0
+  );
 `;
 
 async function openDb(connectionString) {

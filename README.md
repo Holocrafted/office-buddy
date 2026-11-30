@@ -10,10 +10,10 @@ Pixeliger Office-Companion im Tamagotchi-Stil — Manifest-V3-Browser-Extension 
 ## Tests
 
 ```bash
-npm test                  # Extension-Unit-Tests inkl. UI/Mobile-Guards (29/29)
+npm test                  # Extension-Unit-Tests inkl. UI/Mobile/Admin-Guards (30/30)
 npm run test:background   # MV3-Background in simuliertem Service Worker: Message-Hub, Alarme, Pairing, Firefox-Modus (16/16)
-npm run test:server       # Server-Lib-Unit-Tests (10/10, braucht: npm install --prefix server)
-npm run test:integration  # Integrationstest: Server in-process gegen echte Postgres (32/32, braucht DATABASE_URL)
+npm run test:server       # Server-Lib-Unit-Tests inkl. invitations/settings (13/13, braucht: npm install --prefix server)
+npm run test:integration  # Integrationstest: Server in-process gegen echte Postgres (39/39, inkl. Admin/Einladungen, braucht DATABASE_URL)
 npm run test:all          # alles zusammen
 
 ## Web-App (Dashboard auf dem Server)
@@ -24,6 +24,16 @@ Nach dem Login (`/` bzw. SSO via Authentik) zeigt die Webseite ein Dashboard im 
 - `GET /download/office-buddy-chrome.zip` + `GET /download/office-buddy-firefox.xpi` — Pakete werden beim Image-Build von `scripts/pack-extensions.sh` nach `server/web/download/` gebaut (lokal: `bash scripts/pack-extensions.sh`)
 - „Gerät verbinden“: `POST /api/pairing/register` → Tab `/extension/verbinden?t=…` claimt den Token mit der Session; die Extension pollt `GET /api/pairing/poll`
 - Extension-Optionen (`ui/options.html`): `serverUrl` setzen — erst dann öffnet die Extension beim Installieren automatisch das Pairing-Tab
+
+## Admin-Panel (`/admin`)
+
+Nur für Admins (ENV `ADMIN_USERNAMES` — kommagetrennte Usernamen/Display-Namen — oder per Admin-API vergeben; alle `/api/admin/*`-Routen verlangen `is_admin`):
+
+- **Übersicht**: Benutzer/Geräte/Companions/Einladungen, Auth-Modus, Registrierungs-Status
+- **Registrierung umschalten**: `registration_open` (Setting in der `settings`-Tabelle, Seed via ENV `REGISTRATION_OPEN`). Auf **invite only** gestellt, akzeptiert `POST /api/auth/register` nur noch Anfragen mit gültigem Einladungscode (`invite`-Feld erscheint automatisch auf der Login-Seite); OIDC/SSO bleibt unberührt
+- **Einladungen**: erstellen (TTL in Stunden optional, max. Nutzungen) — der Code (`OB-XXXX-XXXX-XXXX`) wird genau einmal angezeigt und nur als SHA-256-Hash gespeichert; Liste mit Widerrufen
+- **Benutzer**: Liste mit Admin-Badge/Gerätezahl/Companion, Admin-Status setzen/entziehen, Account löschen (löscht alle serverseitigen Daten: sync_state, device_tokens, pairing_tokens, invitations)
+- **Sprite-Debug**: die 8-Bit-Sprite-Übersicht liegt jetzt hier (`/admin/sprites.html`, iframe im Panel; Vendor-Dateien kommen aus `scripts/pack-extensions.sh` → `server/web/vendor/`)
 ```
 
 Integrationstest lokal (Postgres z. B. per `docker run -p 127.0.0.1:5432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=office_buddy_test postgres:16-alpine`):

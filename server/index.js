@@ -14,6 +14,14 @@
  *   POST /api/sync                 (Bearer Device-Token, serverseitige Whitelist)
  *   GET  /api/sync?since=<ts>      (Bearer Device-Token, Delta via updated_at)
  *   GET  /api/devices | POST /api/devices/revoke {jti}     (Session)
+ *   GET  /api/auth/meta                                     (public: localEnabled, registrationOpen)
+ *   Admin (Session + is_admin, ADMIN_USERNAMES aus ENV):
+ *   GET  /admin                                            (Admin-Panel-Seite)
+ *   GET  /api/admin/overview | GET/POST /api/admin/settings { registrationOpen }
+ *   GET  /api/admin/users | POST /api/admin/users/:id/toggle-admin { isAdmin } | DELETE /api/admin/users/:id
+ *   GET/POST /api/admin/invitations | POST /api/admin/invitations/:id/revoke
+ *   Register: POST /api/auth/register { username, password, invite? } — bei
+ *   registration_open=false ist ein gueltiger Einladungscode Pflicht (invite only).
  */
 'use strict';
 
@@ -28,6 +36,8 @@ const pairing = require('./lib/pairing');
 const deviceToken = require('./lib/deviceToken');
 const password = require('./lib/password');
 const species = require('./lib/species');
+const invitations = require('./lib/invitations');
+const settingsLib = require('./lib/settings');
 
 const PORT = Number(process.env.APP_PORT || 3000);
 const BASE_URL = process.env.APP_BASE_URL || 'http://localhost:3000';
@@ -37,6 +47,16 @@ const TOKEN_TTL_SECONDS = Number(process.env.DEVICE_TOKEN_TTL_DAYS || 30) * 24 *
 const AUTH_MODE = (process.env.AUTH_MODE || 'both').toLowerCase(); // oidc | local | both
 const OIDC_ENABLED = AUTH_MODE === 'oidc' || AUTH_MODE === 'both';
 const LOCAL_ENABLED = AUTH_MODE === 'local' || AUTH_MODE === 'both';
+// Admins werden ueber ENV bestimmt (local_username oder display_name, case-insensitive).
+// Ist die Liste leer, bleibt das is_admin-Flag unangetastet (Admin kann andere per API setzen).
+const ADMIN_USERNAMES = (process.env.ADMIN_USERNAMES || '')
+  .split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+
+function computeIsAdmin(username, displayName) {
+  if (ADMIN_USERNAMES.length === 0) return null; // ENV leer -> DB-Flag nicht ueberschreiben
+  const names = [username, displayName].map((x) => String(x || '').trim().toLowerCase());
+  return names.some((n) => n && ADMIN_USERNAMES.indexOf(n) !== -1) ? 1 : 0;
+}
 
 let db;
 let oidcClient = null;
@@ -117,14 +137,20 @@ if (OIDC_ENABLED) {
       const now = Date.now();
       const existing = await db.query('SELECT id FROM users WHERE authentik_sub = $1', [userinfo.sub]);
       let userId;
+      const dn = userinfo.name || userinfo.preferred_username || null;
+      const adminFlag = computeIsAdmin(null, dn);
       if (existing.rows.length > 0) {
         userId = existing.rows[0].id;
-        await db.query('UPDATE users SET display_name = $1 WHERE id = $2', [userinfo.name || userinfo.preferred_username || null, userId]);
+        let q = 'UPDATE users SET display_name = $1 WHERE id = $2';
+        const params = [dn, userId];
+        if (adminFlag !== null) { q = 'UPDATE users SET display_name = $1, is_admin = $3 WHERE id = $2'; params.push(adminFlag); }
+        await db.query(q, params);
       } else {
-        const ins = await db.query(
-          'INSERT INTO users (authentik_sub, display_name, created_at) VALUES ($1, $2, $3) RETURNING id',
-          [userinfo.sub, userinfo.name || userinfo.preferred_username || null, now]
-        );
+        const cols = adminFlag === null
+          ? 'INSERT INTO users (authentik_sub, display_name, created_at) VALUES ($1, $2, $3) RETURNING id'
+          : 'INSERT INTO users (authentik_sub, display_name, created_at, is_admin) VALUES ($1, $2, $3, $4) RETURNING id';
+        const params = adminFlag === null ? [userinfo.sub, dn, now] : [userinfo.sub, dn, now, adminFlag];
+        const ins = await db.query(cols, params);
         userId = ins.rows[0].id;
       }
       req.session.userId = userId;
@@ -133,21 +159,79 @@ if (OIDC_ENABLED) {
   });
 }
 
+/* ---------- Settings (Key/Value in DB, Seed via ENV) ---------- */
+
+async function getSetting(key) {
+  const row = await db.query('SELECT value FROM settings WHERE key = $1', [key]);
+  return row.rows.length > 0 ? row.rows[0].value : null;
+}
+
+async function isRegistrationOpen() {
+  const v = await getSetting('registration_open');
+  return settingsLib.isRegistrationOpen(v);
+}
+
+async function seedSettings() {
+  for (const key of Object.keys(settingsLib.DEFAULTS)) {
+    const seed = key === 'registration_open' ? (settingsLib.envSeed() || settingsLib.DEFAULTS[key]) : settingsLib.DEFAULTS[key];
+    await db.query(
+      'INSERT INTO settings (key, value, updated_at) VALUES ($1, $2, $3) ON CONFLICT (key) DO NOTHING',
+      [key, seed, Date.now()]
+    );
+  }
+}
+
+// Public: Login-Seite braucht das, um das Einladungsfeld nur bei "invite only" zu zeigen.
+app.get('/api/auth/meta', wrap(async (req, res) => {
+  res.json({ ok: true, localEnabled: LOCAL_ENABLED, oidcEnabled: OIDC_ENABLED, registrationOpen: await isRegistrationOpen() });
+}));
+
 /* ---------- Lokale Benutzerverwaltung (Argon2id) ---------- */
 if (LOCAL_ENABLED) {
   app.post('/api/auth/register', wrap(async (req, res) => {
     const username = String(req.body.username || '').trim();
     const pw = String(req.body.password || '');
+    const inviteNormalized = invitations.normalizeCode(req.body.invite || '');
     if (!/^[a-zA-Z0-9_.-]{3,32}$/.test(username)) return res.status(400).json({ ok: false, error: 'invalid username' });
+    const open = await isRegistrationOpen();
+    if (!open && !inviteNormalized) {
+      return res.status(403).json({ ok: false, error: 'registration disabled — invitation required' });
+    }
+    let inviteRow = null;
+    if (inviteNormalized) {
+      if (!invitations.CODE_RE.test(inviteNormalized)) return res.status(400).json({ ok: false, error: 'invalid invitation code format' });
+      const r = await db.query(
+        'SELECT id, expires_at, max_uses, used_count, revoked FROM invitations WHERE code_hash = $1',
+        [invitations.hashCode(inviteNormalized)]
+      );
+      inviteRow = r.rows[0] || null;
+      if (!invitations.isUsable(inviteRow, Date.now())) {
+        return res.status(403).json({ ok: false, error: 'invalid, expired or exhausted invitation' });
+      }
+    }
     try {
       const hash = await password.hashPassword(pw);
       const now = Date.now();
-      const ins = await db.query(
-        'INSERT INTO users (local_username, password_hash, display_name, created_at) VALUES ($1, $2, $3, $4) RETURNING id',
-        [username, hash, username, now]
-      );
-      req.session.userId = ins.rows[0].id;
-      res.json({ ok: true });
+      const adminFlag = computeIsAdmin(username, username);
+      const cols = adminFlag === null
+        ? 'INSERT INTO users (local_username, password_hash, display_name, created_at) VALUES ($1, $2, $3, $4) RETURNING id'
+        : 'INSERT INTO users (local_username, password_hash, display_name, created_at, is_admin) VALUES ($1, $2, $3, $4, $5) RETURNING id';
+      const params = adminFlag === null ? [username, hash, username, now] : [username, hash, username, now, adminFlag];
+      const ins = await db.query(cols, params);
+      const userId = ins.rows[0].id;
+      if (inviteRow) {
+        // Race-sicher verbrauchen: nur wenn noch verfuegbar
+        const upd = await db.query(
+          'UPDATE invitations SET used_count = used_count + 1 WHERE id = $1 AND revoked = 0 AND used_count < max_uses AND (expires_at IS NULL OR expires_at >= $2)',
+          [inviteRow.id, now]
+        );
+        if (upd.rowCount === 0) {
+          await db.query('DELETE FROM users WHERE id = $1', [userId]);
+          return res.status(403).json({ ok: false, error: 'invitation no longer usable' });
+        }
+      }
+      req.session.userId = userId;
+      res.json({ ok: true, registrationOpen: open });
     } catch (e) {
       if (e.message && e.message.indexOf('8 characters') !== -1) return res.status(400).json({ ok: false, error: e.message });
       if (e.code === '23505') return res.status(409).json({ ok: false, error: 'username taken' });
@@ -158,10 +242,14 @@ if (LOCAL_ENABLED) {
   app.post('/api/auth/login', wrap(async (req, res) => {
     const username = String(req.body.username || '').trim();
     const pw = String(req.body.password || '');
-    const row = await db.query('SELECT id, password_hash FROM users WHERE local_username = $1', [username]);
+    const row = await db.query('SELECT id, password_hash, display_name, is_admin FROM users WHERE local_username = $1', [username]);
     if (row.rows.length === 0) return res.status(401).json({ ok: false, error: 'invalid credentials' });
     const ok = await password.verifyPassword(row.rows[0].password_hash, pw);
     if (!ok) return res.status(401).json({ ok: false, error: 'invalid credentials' });
+    const adminFlag = computeIsAdmin(username, row.rows[0].display_name);
+    if (adminFlag !== null && Number(row.rows[0].is_admin) !== adminFlag) {
+      await db.query('UPDATE users SET is_admin = $1 WHERE id = $2', [adminFlag, row.rows[0].id]);
+    }
     req.session.userId = row.rows[0].id;
     res.json({ ok: true });
   }));
@@ -258,11 +346,11 @@ app.get('/api/species', (req, res) => {
 });
 
 app.get('/api/me', requireSession, wrap(async (req, res) => {
-  const u = await db.query('SELECT id, display_name FROM users WHERE id = $1', [req.session.userId]);
+  const u = await db.query('SELECT id, display_name, is_admin FROM users WHERE id = $1', [req.session.userId]);
   const s = await db.query('SELECT data FROM sync_state WHERE user_id = $1', [req.session.userId]);
   res.json({
     ok: true,
-    user: u.rows[0] ? { id: u.rows[0].id, displayName: u.rows[0].display_name } : null,
+    user: u.rows[0] ? { id: u.rows[0].id, displayName: u.rows[0].display_name, isAdmin: Number(u.rows[0].is_admin) === 1 } : null,
     companion: s.rows.length > 0 ? JSON.parse(s.rows[0].data) : null,
   });
 }));
@@ -304,6 +392,145 @@ app.post('/api/devices/revoke', requireSession, wrap(async (req, res) => {
   res.json({ ok: true });
 }));
 
+/* ---------- Admin-Panel (Session + is_admin) ---------- */
+
+const requireAdmin = wrap(async (req, res, next) => {
+  if (!req.session || !req.session.userId) return res.status(401).json({ ok: false, error: 'login required' });
+  const u = await db.query('SELECT is_admin FROM users WHERE id = $1', [req.session.userId]);
+  if (u.rows.length === 0 || Number(u.rows[0].is_admin) !== 1) {
+    return res.status(403).json({ ok: false, error: 'admin required' });
+  }
+  next();
+});
+
+app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'web', 'admin.html')));
+
+app.get('/api/admin/overview', requireAdmin, wrap(async (req, res) => {
+  const now = Date.now();
+  const users = await db.query('SELECT COUNT(*)::int AS c FROM users');
+  const devices = await db.query('SELECT COUNT(*)::int AS c FROM device_tokens WHERE revoked = 0');
+  const companions = await db.query('SELECT COUNT(*)::int AS c FROM sync_state');
+  const inv = await db.query(
+    `SELECT COUNT(*)::int AS total,
+            COUNT(*) FILTER (WHERE revoked = 0 AND used_count < max_uses AND (expires_at IS NULL OR expires_at >= $1))::int AS active,
+            COALESCE(SUM(used_count), 0)::int AS used
+     FROM invitations`, [now]
+  );
+  res.json({
+    ok: true,
+    authMode: AUTH_MODE,
+    registrationOpen: await isRegistrationOpen(),
+    adminUsernamesEnv: ADMIN_USERNAMES.length > 0,
+    users: users.rows[0].c,
+    devicesActive: devices.rows[0].c,
+    companions: companions.rows[0].c,
+    invitations: { total: inv.rows[0].total, active: inv.rows[0].active, used: inv.rows[0].used },
+  });
+}));
+
+app.get('/api/admin/settings', requireAdmin, wrap(async (req, res) => {
+  res.json({ ok: true, registrationOpen: await isRegistrationOpen() });
+}));
+
+app.post('/api/admin/settings', requireAdmin, wrap(async (req, res) => {
+  if (typeof req.body.registrationOpen !== 'boolean') {
+    return res.status(400).json({ ok: false, error: 'registrationOpen (boolean) required' });
+  }
+  await db.query(
+    'INSERT INTO settings (key, value, updated_at) VALUES ($1, $2, $3) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = EXCLUDED.updated_at',
+    ['registration_open', settingsLib.normalizeRegistrationOpen(req.body.registrationOpen), Date.now()]
+  );
+  res.json({ ok: true, registrationOpen: req.body.registrationOpen });
+}));
+
+app.get('/api/admin/users', requireAdmin, wrap(async (req, res) => {
+  const rows = await db.query(
+    `SELECT u.id, u.local_username, u.display_name, u.is_admin, u.created_at,
+            (SELECT COUNT(*)::int FROM device_tokens d WHERE d.user_id = u.id AND d.revoked = 0) AS devices,
+            (SELECT s.data FROM sync_state s WHERE s.user_id = u.id) AS companion_data
+     FROM users u ORDER BY u.created_at ASC`
+  );
+  res.json({
+    ok: true,
+    users: rows.rows.map((r) => ({
+      id: r.id,
+      username: r.local_username,
+      displayName: r.display_name,
+      isAdmin: Number(r.is_admin) === 1,
+      createdAt: Number(r.created_at),
+      devices: r.devices,
+      companionName: r.companion_data ? (JSON.parse(r.companion_data).name || null) : null,
+    })),
+  });
+}));
+
+app.post('/api/admin/users/:id/toggle-admin', requireAdmin, wrap(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return res.status(400).json({ ok: false, error: 'invalid id' });
+  if (id === Number(req.session.userId)) return res.status(400).json({ ok: false, error: 'cannot change own admin flag' });
+  const r = await db.query('UPDATE users SET is_admin = $1 WHERE id = $2', [req.body.isAdmin === true ? 1 : 0, id]);
+  if (r.rowCount === 0) return res.status(404).json({ ok: false, error: 'user not found' });
+  res.json({ ok: true });
+}));
+
+// Account-Loeschung durch Admin: alle serverseitigen Daten des Users werden entfernt (DSGVO).
+app.delete('/api/admin/users/:id', requireAdmin, wrap(async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return res.status(400).json({ ok: false, error: 'invalid id' });
+  if (id === Number(req.session.userId)) return res.status(400).json({ ok: false, error: 'cannot delete own account' });
+  await db.query('DELETE FROM sync_state WHERE user_id = $1', [id]);
+  await db.query('DELETE FROM device_tokens WHERE user_id = $1', [id]);
+  await db.query('UPDATE pairing_tokens SET user_id = NULL WHERE user_id = $1', [id]);
+  await db.query('DELETE FROM invitations WHERE created_by = $1', [id]);
+  const r = await db.query('DELETE FROM users WHERE id = $1', [id]);
+  if (r.rowCount === 0) return res.status(404).json({ ok: false, error: 'user not found' });
+  res.json({ ok: true });
+}));
+
+app.get('/api/admin/invitations', requireAdmin, wrap(async (req, res) => {
+  const now = Date.now();
+  const rows = await db.query(
+    `SELECT i.id, i.created_at, i.expires_at, i.max_uses, i.used_count, i.revoked, u.local_username AS created_by
+     FROM invitations i LEFT JOIN users u ON u.id = i.created_by ORDER BY i.created_at DESC`
+  );
+  res.json({
+    ok: true,
+    invitations: rows.rows.map((r) => ({
+      id: r.id,
+      createdAt: Number(r.created_at),
+      expiresAt: r.expires_at === null ? null : Number(r.expires_at),
+      maxUses: r.max_uses,
+      usedCount: r.used_count,
+      revoked: Number(r.revoked) === 1,
+      usable: invitations.isUsable(r, now),
+      createdBy: r.created_by,
+    })),
+  });
+}));
+
+// Legt eine Einladung an; der Klartext-Code wird genau einmal zurueckgegeben (nur Hash in DB).
+app.post('/api/admin/invitations', requireAdmin, wrap(async (req, res) => {
+  const ttlRaw = req.body.ttlHours;
+  const ttlHours = ttlRaw === null || ttlRaw === undefined || ttlRaw === '' ? null : Number(ttlRaw);
+  if (ttlHours !== null && (!isFinite(ttlHours) || ttlHours <= 0)) {
+    return res.status(400).json({ ok: false, error: 'ttlHours: positive Zahl oder leer (unbegrenzt)' });
+  }
+  const maxUses = Math.max(1, Math.floor(Number(req.body.maxUses) || 1));
+  const now = Date.now();
+  const inv = invitations.createInvitation(now, { ttlMs: ttlHours === null ? null : ttlHours * 3600 * 1000, maxUses });
+  const ins = await db.query(
+    'INSERT INTO invitations (code_hash, created_by, created_at, expires_at, max_uses, used_count, revoked) VALUES ($1, $2, $3, $4, $5, 0, 0) RETURNING id',
+    [inv.codeHash, req.session.userId, now, inv.expiresAt, inv.maxUses]
+  );
+  res.json({ ok: true, id: ins.rows[0].id, code: inv.code, expiresAt: inv.expiresAt, maxUses: inv.maxUses });
+}));
+
+app.post('/api/admin/invitations/:id/revoke', requireAdmin, wrap(async (req, res) => {
+  const r = await db.query('UPDATE invitations SET revoked = 1 WHERE id = $1', [Number(req.params.id)]);
+  if (r.rowCount === 0) return res.status(404).json({ ok: false, error: 'invitation not found' });
+  res.json({ ok: true });
+}));
+
 app.use((err, req, res, next) => {
   console.error(err);
   res.status(500).json({ ok: false, error: 'internal error', detail: String((err && err.message) || err) });
@@ -319,6 +546,7 @@ async function start(options) {
   const dbUrl = opts.databaseUrl !== undefined ? opts.databaseUrl
     : (process.env.PGHOST ? undefined : process.env.DATABASE_URL);
   db = await openDb(dbUrl || undefined);
+  await seedSettings();
   const port = opts.port !== undefined ? Number(opts.port) : PORT;
   const server = app.listen(port, () => console.log('office-buddy server on :' + port + ' (auth: ' + AUTH_MODE + ')'));
   return { server, db };

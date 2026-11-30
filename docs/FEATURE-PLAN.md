@@ -15,6 +15,7 @@ Stand: `build` (PR #2), Version **v0.4.0**. Spezifikation: [HANDOVER.md](HANDOVE
 - Geräte-Verwaltung: Pairing-Button + Liste verbundener Geräte mit Widerrufen (`/api/devices`, `/api/devices/revoke`)
 - Extension-Downloads (`/download/`), Pairing-Seite `/extension/verbinden`
 - **PWA**: `manifest.webmanifest` + `sw.js` (Cache-first-Shell, API network-only) + Icons — mobil installierbar ("Zum Home-Bildschirm"), Dark Theme, `theme-color`
+- **Admin-Panel** (`/admin`, Session + `is_admin` via ENV `ADMIN_USERNAMES` oder Admin-API): Übersicht, Registrierung an/aus (`registration_open`), **Einladungsmodell** (invite-only; Codes `OB-XXXX-XXXX-XXXX`, nur SHA-256 in DB, TTL/max_uses/revoke), Benutzerverwaltung (Admin-Flag, Account-Löschung mit Kaskade), Sprite-Debug-Seite
 
 **Mobile-UX:** viewport-Meta auf allen Extension-Seiten und im Web, Touch-Targets ≥ 44 px, flüssige Breite (max 480 px), `safe-area-inset`, 16-px-Inputs (kein iOS-Zoom), `touch-action: manipulation`, Guard-Test in `npm test`.
 
