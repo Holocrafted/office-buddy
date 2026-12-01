@@ -5,7 +5,7 @@
  * Strategie: Shell (HTML/CSS/JS/manifest) network-first (Updates kommen sofort durch,
  * offline Fallback auf Cache), Icons + /vendor/ cache-first, API/Auth/Downloads network-only.
  * Burn-/Kalender-Daten liegen sowieso nur in der Extension, nie hier. */
-const VERSION = '0.4.0';
+const VERSION = '0.4.1'; // Cache-Buster: pro Release erhöhen, damit das neue SW alte Caches löscht
 const CACHE = 'office-buddy-' + VERSION;
 const SHELL = [
   '/',
@@ -18,6 +18,7 @@ const SHELL = [
   '/admin/sprites.js',
   '/social.html',
   '/social.js',
+  '/e2e.js',
   '/manifest.webmanifest',
   '/icons/favicon-32.png',
   '/icons/icon-192.png',

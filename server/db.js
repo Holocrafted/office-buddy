@@ -62,20 +62,26 @@ const SCHEMA = `
     updated_at BIGINT NOT NULL,
     UNIQUE (user_a, user_b)
   );
-  CREATE TABLE IF NOT EXISTS messages (
-    id SERIAL PRIMARY KEY,
-    from_user INTEGER NOT NULL REFERENCES users(id),
-    to_user INTEGER NOT NULL REFERENCES users(id),
-    body TEXT NOT NULL,
-    created_at BIGINT NOT NULL,
-    read_at BIGINT
-  );
-  CREATE INDEX IF NOT EXISTS messages_pair_idx ON messages (from_user, to_user);
   CREATE TABLE IF NOT EXISTS visits (
     id SERIAL PRIMARY KEY,
     visitor INTEGER NOT NULL REFERENCES users(id),
     owner INTEGER NOT NULL REFERENCES users(id),
     created_at BIGINT NOT NULL
+  );
+  -- Pinnwand auf dem Companion (asynchron, persistent; Autor = Owner oder accepted friend)
+  CREATE TABLE IF NOT EXISTS board_posts (
+    id SERIAL PRIMARY KEY,
+    owner INTEGER NOT NULL REFERENCES users(id),
+    author INTEGER NOT NULL REFERENCES users(id),
+    body TEXT NOT NULL,
+    created_at BIGINT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS board_posts_owner_idx ON board_posts (owner, created_at DESC);
+  -- E2E-Chat: nur ÖFFENTLICHE Schlüssel liegen hier; Klartext verlässt nie den Client.
+  CREATE TABLE IF NOT EXISTS chat_keys (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id),
+    public_jwk TEXT NOT NULL,
+    updated_at BIGINT NOT NULL
   );
 `;
 

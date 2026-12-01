@@ -12,6 +12,7 @@ const species = require('../server/lib/species.js');
 const invitations = require('../server/lib/invitations.js');
 const settings = require('../server/lib/settings.js');
 const social = require('../server/lib/social.js');
+const chat = require('../server/lib/chat.js');
 
 const tests = [];
 function test(name, fn) { tests.push({ name, fn }); }
@@ -213,21 +214,6 @@ test('social: leaderboard — sortiert XP desc, Level desc, Name; rank + limit (
   assertEq(social.leaderboard(many, 5)[0].userId, 149, 'höchste XP zuerst');
 });
 
-test('social: inbox — eine Zeile pro Partner, unread nur eingehend, neueste zuerst', () => {
-  const rows = [
-    { id: 1, from_user: 2, to_user: 1, body: 'hi', created_at: 100, read_at: null },
-    { id: 2, from_user: 1, to_user: 2, body: 'moin', created_at: 200, read_at: null },
-    { id: 3, from_user: 2, to_user: 1, body: 'noch was', created_at: 300, read_at: 250 },
-    { id: 4, from_user: 3, to_user: 1, body: 'von drittem', created_at: 150, read_at: null },
-  ];
-  const convs = social.inbox(rows, 1);
-  assertEq(convs.length, 2, 'zwei Partner');
-  const c2 = convs.find((c) => c.partnerId === 2);
-  assertEq(c2.unread, 1, 'nur ungelesene eingehende zählen (id1 unread, id3 read)');
-  assertEq(c2.last.body, 'noch was', 'neueste Nachricht als last');
-  assertEq(convs[0].partnerId, 2, 'neueste zuerst (300 > 150)');
-});
-
 test('social: visitStats — Aggregation pro Besucher, nur eigene Visits', () => {
   const rows = [
     { visitor: 2, owner: 1, created_at: 100 },
@@ -240,6 +226,37 @@ test('social: visitStats — Aggregation pro Besucher, nur eigene Visits', () =>
   assertEq(stats[0].userId, 2, 'meiste/neueste zuerst');
   assertEq(stats[0].count, 2, 'count aggregiert');
   assertEq(stats[0].lastAt, 300, 'lastAt max');
+});
+
+/* ---------- chat (E2E-Relay-Validierung + Rate-Limit, reine Helfer) ---------- */
+
+test('chat: validateEnvelope — nur {v:1, iv, ct} als base64 in Größenlimits', () => {
+  assert(chat.validateEnvelope({ v: 1, iv: 'AAAAAAAAAAAAAAAA', ct: 'QUJD' }).ok === true, 'valide ok');
+  assertEq(chat.validateEnvelope({ v: 2, iv: 'AAAAAAAAAAAAAAAA', ct: 'QUJD' }).ok, false, 'v!=1 abgelehnt');
+  assertEq(chat.validateEnvelope({ v: 1, iv: '!!!', ct: 'QUJD' }).ok, false, 'iv nicht base64');
+  assertEq(chat.validateEnvelope({ v: 1, iv: 'AAAAAAAAAAAAAAAA', ct: 'x'.repeat(20000) }).ok, false, 'ct zu groß (>8192B)');
+  assertEq(chat.validateEnvelope(null).ok, false, 'null abgelehnt');
+  assertEq(chat.ENVELOPE_MAX_CT, 8192, 'CT-Limit');
+});
+
+test('chat: validatePublicJwk — nur EC P-256 mit x/y', () => {
+  const good = { kty: 'EC', crv: 'P-256', x: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', y: 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' };
+  assert(chat.validatePublicJwk(good).ok === true, 'EC P-256 ok');
+  assertEq(chat.validatePublicJwk({ kty: 'RSA', crv: 'P-256', x: 'AAAA', y: 'AAAA' }).ok, false, 'RSA abgelehnt');
+  assertEq(chat.validatePublicJwk({ kty: 'EC', crv: 'P-384', x: 'AAAA', y: 'AAAA' }).ok, false, 'P-384 abgelehnt');
+  assertEq(chat.validatePublicJwk({ kty: 'EC', crv: 'P-256', x: '!!', y: 'AAAA' }).ok, false, 'x nicht base64');
+});
+
+test('chat: makeRateLimiter — limit pro Fenster, retryAt', () => {
+  const rl = chat.makeRateLimiter({ limit: 3, windowMs: 1000 });
+  assert(rl(1, 0).ok === true, '1 ok');
+  assert(rl(1, 100).ok === true, '2 ok');
+  assert(rl(1, 200).ok === true, '3 ok');
+  const r = rl(1, 300);
+  assertEq(r.ok, false, '4 abgelehnt');
+  assertEq(r.retryAt, 1000, 'retryAt = erstes hit + window');
+  assert(rl(1, 1001).ok === true, 'nach Fenster wieder ok');
+  assert(rl(2, 1001).ok === true, 'anderer User unabhängig');
 });
 
 /* ---------- Runner ---------- */

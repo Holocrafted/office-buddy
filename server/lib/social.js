@@ -47,23 +47,6 @@ function leaderboard(entries, limit) {
     .map((e, i) => Object.assign({ rank: i + 1 }, e));
 }
 
-// Inbox aus rohen message-Zeilen für myId: eine Zeile pro Gesprächspartner.
-// rows: [{id, from_user, to_user, body, created_at, read_at}]
-function inbox(rows, myId) {
-  const map = new Map();
-  for (const r of rows || []) {
-    const partner = Number(r.from_user) === Number(myId) ? Number(r.to_user) : Number(r.from_user);
-    const cur = map.get(partner);
-    const unread = Number(r.to_user) === Number(myId) && r.read_at === null ? 1 : 0;
-    if (!cur || Number(r.created_at) > Number(cur.last.created_at)) {
-      map.set(partner, { partnerId: partner, last: r, unread: (cur ? cur.unread : 0) + unread });
-    } else {
-      cur.unread += unread;
-    }
-  }
-  return Array.from(map.values()).sort((a, b) => Number(b.last.created_at) - Number(a.last.created_at));
-}
-
 // Besucher-Aggregation für ownerId: [{userId, count, lastAt}]
 function visitStats(rows, ownerId) {
   const map = new Map();
@@ -84,6 +67,5 @@ module.exports = {
   isPendingIncoming,
   validateMessage,
   leaderboard,
-  inbox,
   visitStats,
 };
