@@ -36,6 +36,7 @@ function assertEq(actual, expected, msg) {
 }
 
 let base;
+let db; // wird im Runner gesetzt (start() liefert die Pool)
 function client() {
   let cookie = '';
   const req = async function (path, options) {
@@ -585,7 +586,7 @@ test('admin: users list + toggle-admin + delete (nicht sich selbst)', async () =
 (async () => {
   const started = await start({ port: 0, databaseUrl: process.env.DATABASE_URL });
   const server = started.server;
-  const db = started.db;
+  db = started.db;
   await db.query('TRUNCATE pairing_tokens, device_tokens, sync_state, users, invitations, settings, friendships, visits, board_posts, chat_keys RESTART IDENTITY CASCADE');
   base = 'http://127.0.0.1:' + server.address().port;
   web = client();
