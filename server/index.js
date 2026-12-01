@@ -22,12 +22,15 @@
  *   GET/POST /api/admin/invitations | POST /api/admin/invitations/:id/revoke
  *   Register: POST /api/auth/register { username, password, invite? } — bei
  *   registration_open=false ist ein gueltiger Einladungscode Pflicht (invite only).
- *   Social (Session; Nachrichten/Besuche nur zwischen accepted friends):
+ *   Social (Session; Besuche/Board nur zwischen accepted friends):
  *   GET  /api/social/friends | GET /api/social/requests | POST /api/social/requests { username }
  *   POST /api/social/requests/:id/accept | /decline | DELETE /api/social/friends/:userId
- *   GET  /api/social/leaderboard?scope=global|friends | GET /api/social/inbox
- *   GET  /api/social/messages?with=<userId> | POST /api/social/messages { toUserId, body }
- *   POST /api/social/visit/:userId | GET /api/social/visits
+ *   GET  /api/social/leaderboard?scope=global|friends | POST /api/social/visit/:userId | GET /api/social/visits
+ *   Pinnwand (Companion-Seite, asynchron): GET /api/social/board?owner=me|<id> | POST /api/social/board { ownerId?, body }
+ *   DELETE /api/social/board/:id (Autor oder Owner)
+ *   E2E-Chat (online-only; Server relayed nur Ciphertext, speichert nichts):
+ *   PUT /api/chat/keys { publicKey } | GET /api/chat/keys?user=<id> (friends only)
+ *   GET  /api/chat/stream (SSE: presence + relay) | GET /api/chat/online | POST /api/chat/send { to, env } (409 wenn offline)
  *   Veröffentlicht werden nur whitelisted Companion-Felder (name/speciesId/color/level/xp/stats/mood).
  */
 'use strict';
@@ -46,6 +49,7 @@ const species = require('./lib/species');
 const invitations = require('./lib/invitations');
 const settingsLib = require('./lib/settings');
 const social = require('./lib/social');
+const chat = require('./lib/chat');
 
 const PORT = Number(process.env.APP_PORT || 3000);
 const BASE_URL = process.env.APP_BASE_URL || 'http://localhost:3000';
@@ -695,55 +699,149 @@ app.get('/api/social/leaderboard', requireSession, wrap(async (req, res) => {
   res.json({ ok: true, scope, leaderboard: social.leaderboard(entries, req.query.limit) });
 }));
 
-app.get('/api/social/inbox', requireSession, wrap(async (req, res) => {
-  const me = req.session.userId;
-  const rows = await db.query(
-    'SELECT id, from_user, to_user, body, created_at, read_at FROM messages WHERE from_user = $1 OR to_user = $1 ORDER BY created_at ASC',
-    [me]
-  );
-  const conversations = [];
-  for (const c of social.inbox(rows.rows, me)) {
-    const partner = await publicUser(c.partnerId);
-    conversations.push({
-      partner,
-      lastBody: c.last.body,
-      lastAt: Number(c.last.created_at),
-      unread: c.unread,
-      fromMe: Number(c.last.from_user) === me,
-    });
-  }
-  res.json({ ok: true, conversations });
-}));
+/* ---------- Pinnwand auf dem Companion (asynchron, persistent) ---------- */
 
-// Gespräch mit einem Freund; markiert empfangene Nachrichten als gelesen.
-app.get('/api/social/messages', requireSession, wrap(async (req, res) => {
+// Board lesen: Owner oder accepted friend. owner=me -> eigene Pinnwand.
+app.get('/api/social/board', requireSession, wrap(async (req, res) => {
   const me = req.session.userId;
-  const withId = Number(req.query.with);
-  if (!Number.isInteger(withId)) return res.status(400).json({ ok: false, error: 'with (userId) required' });
-  if (!(await areFriends(me, withId))) return res.status(403).json({ ok: false, error: 'not friends' });
+  const ownerParam = String(req.query.owner || 'me');
+  const owner = ownerParam === 'me' ? me : Number(ownerParam);
+  if (!Number.isInteger(owner)) return res.status(400).json({ ok: false, error: 'invalid owner' });
+  if (owner !== me && !(await areFriends(me, owner))) return res.status(403).json({ ok: false, error: 'not friends' });
   const rows = await db.query(
-    'SELECT id, from_user, to_user, body, created_at, read_at FROM messages WHERE (from_user = $1 AND to_user = $2) OR (from_user = $2 AND to_user = $1) ORDER BY created_at ASC',
-    [me, withId]
+    'SELECT p.id, p.author, p.body, p.created_at, u.local_username, u.display_name FROM board_posts p JOIN users u ON u.id = p.author WHERE p.owner = $1 ORDER BY p.created_at DESC LIMIT 100',
+    [owner]
   );
-  const marked = await db.query('UPDATE messages SET read_at = $1 WHERE to_user = $2 AND from_user = $3 AND read_at IS NULL', [Date.now(), me, withId]);
   res.json({
     ok: true,
-    markedRead: marked.rowCount,
-    messages: rows.rows.map((m) => ({ id: m.id, from: m.from_user, to: m.to_user, body: m.body, at: Number(m.created_at), read: m.read_at !== null })),
+    owner,
+    posts: rows.rows.map((p) => ({
+      id: p.id,
+      author: { userId: p.author, username: p.local_username, displayName: p.display_name },
+      body: p.body,
+      at: Number(p.created_at),
+    })),
   });
 }));
 
-// Nachricht an einen accepted friend (serverseitig gespeichert, max 2000 Zeichen).
-app.post('/api/social/messages', requireSession, wrap(async (req, res) => {
+// Auf eine Pinnwand schreiben (eigene oder eines accepted friends), max 2000 Zeichen.
+app.post('/api/social/board', requireSession, wrap(async (req, res) => {
   const me = req.session.userId;
-  const to = Number(req.body.toUserId);
-  if (!Number.isInteger(to)) return res.status(400).json({ ok: false, error: 'toUserId required' });
-  if (!(await areFriends(me, to))) return res.status(403).json({ ok: false, error: 'not friends' });
+  const owner = req.body.ownerId === undefined || req.body.ownerId === null ? me : Number(req.body.ownerId);
+  if (!Number.isInteger(owner)) return res.status(400).json({ ok: false, error: 'invalid ownerId' });
+  if (owner !== me && !(await areFriends(me, owner))) return res.status(403).json({ ok: false, error: 'not friends' });
   const v = social.validateMessage(req.body.body);
   if (!v.ok) return res.status(400).json({ ok: false, error: v.error });
   const now = Date.now();
-  const ins = await db.query('INSERT INTO messages (from_user, to_user, body, created_at) VALUES ($1, $2, $3, $4) RETURNING id', [me, to, v.value, now]);
+  const ins = await db.query('INSERT INTO board_posts (owner, author, body, created_at) VALUES ($1, $2, $3, $4) RETURNING id', [owner, me, v.value, now]);
   res.json({ ok: true, id: ins.rows[0].id, at: now });
+}));
+
+// Post löschen: Autor oder Owner des Boards.
+app.delete('/api/social/board/:id', requireSession, wrap(async (req, res) => {
+  const me = req.session.userId;
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return res.status(400).json({ ok: false, error: 'invalid id' });
+  const row = await db.query('SELECT author, owner FROM board_posts WHERE id = $1', [id]);
+  if (row.rows.length === 0) return res.status(404).json({ ok: false, error: 'post not found' });
+  if (Number(row.rows[0].author) !== me && Number(row.rows[0].owner) !== me) {
+    return res.status(403).json({ ok: false, error: 'only author or board owner' });
+  }
+  await db.query('DELETE FROM board_posts WHERE id = $1', [id]);
+  res.json({ ok: true });
+}));
+
+/* ---------- E2E-Chat (online-only): Keys, Presence (SSE), Relay ----------
+ * Der Server speichert NUR öffentliche Schlüssel (chat_keys) und relayed das
+ * Ciphertext-Envelope live an online Freunde — Klartext und Chat-Verlauf verlassen
+ * nie den Client; offline -> 409. */
+
+const onlineUsers = new Map(); // userId -> Set<res> (SSE-Responses)
+const chatRateLimit = chat.makeRateLimiter({ limit: chat.RATE_LIMIT, windowMs: chat.RATE_WINDOW_MS });
+
+function sseSend(res, event, data) {
+  res.write('event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n');
+}
+
+function onlineFriendIds(userId, friendIds) {
+  return friendIds.filter((id) => onlineUsers.has(Number(id)));
+}
+
+app.put('/api/chat/keys', requireSession, wrap(async (req, res) => {
+  const v = chat.validatePublicJwk(req.body.publicKey);
+  if (!v.ok) return res.status(400).json({ ok: false, error: v.error });
+  await db.query(
+    'INSERT INTO chat_keys (user_id, public_jwk, updated_at) VALUES ($1, $2, $3) ON CONFLICT (user_id) DO UPDATE SET public_jwk = EXCLUDED.public_jwk, updated_at = EXCLUDED.updated_at',
+    [req.session.userId, JSON.stringify(req.body.publicKey), Date.now()]
+  );
+  res.json({ ok: true });
+}));
+
+// öffentlicher Schlüssel eines friends (nur friends, sonst 403)
+app.get('/api/chat/keys', requireSession, wrap(async (req, res) => {
+  const me = req.session.userId;
+  const user = Number(req.query.user);
+  if (!Number.isInteger(user)) return res.status(400).json({ ok: false, error: 'user required' });
+  if (user !== me && !(await areFriends(me, user))) return res.status(403).json({ ok: false, error: 'not friends' });
+  const row = await db.query('SELECT public_jwk, updated_at FROM chat_keys WHERE user_id = $1', [user]);
+  if (row.rows.length === 0) return res.status(404).json({ ok: false, error: 'no key published' });
+  res.json({ ok: true, publicKey: JSON.parse(row.rows[0].public_jwk), updatedAt: Number(row.rows[0].updated_at) });
+}));
+
+// SSE-Stream: Presence + Relay. Verbindung offen = online.
+app.get('/api/chat/stream', requireSession, wrap(async (req, res) => {
+  const me = req.session.userId;
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache, no-transform',
+    'Connection': 'keep-alive',
+    'Access-Control-Allow-Origin': '*',
+  });
+  res.write('\n');
+  let set = onlineUsers.get(me);
+  if (!set) { set = new Set(); onlineUsers.set(me, set); }
+  set.add(res);
+  const friendIds = await friendIdsOf(me);
+  sseSend(res, 'hello', { userId: me, online: onlineFriendIds(me, friendIds) });
+  const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch (e) { /* weg */ } }, 25000);
+  req.on('close', () => {
+    clearInterval(ping);
+    set.delete(res);
+    if (set.size === 0) onlineUsers.delete(me);
+    // Freunden signalisieren, dass ich offline ging
+    for (const fid of friendIds) {
+      const fset = onlineUsers.get(Number(fid));
+      if (fset) for (const fres of fset) { try { sseSend(fres, 'peer-offline', { userId: me }); } catch (e) { /* weg */ } }
+    }
+  });
+  // peer-online für Freunde, die während meiner Verbindung online kamen, schickt der Sender beim Join nicht —
+  // Freunde pollen /api/chat/online; hier genügt hello + msg-Relay.
+}));
+
+app.get('/api/chat/online', requireSession, wrap(async (req, res) => {
+  const me = req.session.userId;
+  const friendIds = await friendIdsOf(me);
+  res.json({ ok: true, online: onlineFriendIds(me, friendIds), all: Array.from(onlineUsers.keys()) });
+}));
+
+// Relay: nur an online friends; Envelope wird 1:1 durchgereicht, nichts gespeichert.
+app.post('/api/chat/send', requireSession, wrap(async (req, res) => {
+  const me = req.session.userId;
+  const to = Number(req.body.to);
+  if (!Number.isInteger(to)) return res.status(400).json({ ok: false, error: 'to required' });
+  if (to === me) return res.status(400).json({ ok: false, error: 'cannot chat with yourself' });
+  if (!(await areFriends(me, to))) return res.status(403).json({ ok: false, error: 'not friends' });
+  const v = chat.validateEnvelope(req.body.env);
+  if (!v.ok) return res.status(400).json({ ok: false, error: v.error });
+  const rl = chatRateLimit(me, Date.now());
+  if (!rl.ok) return res.status(429).json({ ok: false, error: 'rate limited', retryAt: rl.retryAt });
+  const set = onlineUsers.get(to);
+  if (!set || set.size === 0) return res.status(409).json({ ok: false, error: 'peer offline' });
+  let delivered = 0;
+  for (const r of set) {
+    try { sseSend(r, 'msg', { from: me, env: req.body.env }); delivered++; } catch (e) { /* weg */ }
+  }
+  res.json({ ok: true, delivered });
 }));
 
 // Companion eines Freunds besuchen: Besuch protokollieren + Profil zurückgeben.

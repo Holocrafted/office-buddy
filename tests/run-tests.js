@@ -550,6 +550,20 @@ test('ui: Web-Dashboard (server/web) ist PWA/mobile-ready (viewport, manifest, s
   assert(sw.indexOf('/api/') !== -1, 'sw.js: API-Pfade müssen network-only sein');
 });
 
+test('ui: E2E-Chat + Pinnwand verdrahtet (e2e.js geladen, Chat-/Board-Routen im Server)', () => {
+  const web = path.join(__dirname, '..', 'server', 'web');
+  assert(fs.existsSync(path.join(web, 'e2e.js')), 'server/web/e2e.js fehlt');
+  const e2e = fs.readFileSync(path.join(web, 'e2e.js'), 'utf8');
+  assert(e2e.indexOf('ECDH') !== -1 && e2e.indexOf('AES-GCM') !== -1, 'e2e.js: ECDH + AES-GCM fehlen');
+  const social = fs.readFileSync(path.join(web, 'social.html'), 'utf8');
+  assert(social.indexOf('/e2e.js') !== -1, 'social.html lädt /e2e.js nicht');
+  const idx = fs.readFileSync(path.join(__dirname, '..', 'server', 'index.js'), 'utf8');
+  assert(idx.indexOf('/api/chat/send') !== -1 && idx.indexOf('/api/chat/stream') !== -1, 'Chat-Routen fehlen');
+  assert(idx.indexOf('/api/chat/keys') !== -1, 'Key-Routen fehlen');
+  assert(idx.indexOf('/api/social/board') !== -1, 'Board-Routen fehlen');
+  assert(idx.indexOf('peer offline') !== -1, 'offline → 409 fehlt');
+});
+
 test('ui: sw.js hat versionierten Cache (VERSION -> Cache-Name) + network-first für die Shell', () => {
   // sonst serviert ein aktiver alter SW ewig die alten Assets (Cache-Name ändert sich nie)
   const sw = fs.readFileSync(path.join(__dirname, '..', 'server', 'web', 'sw.js'), 'utf8');

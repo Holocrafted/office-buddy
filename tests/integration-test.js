@@ -38,7 +38,7 @@ function assertEq(actual, expected, msg) {
 let base;
 function client() {
   let cookie = '';
-  return async function req(path, options) {
+  const req = async function (path, options) {
     const opts = options || {};
     const headers = {};
     if (opts.body) headers['Content-Type'] = 'application/json';
@@ -56,7 +56,38 @@ function client() {
     try { json = await res.json(); } catch (e) { /* leer */ }
     return { status: res.status, json, location: res.headers.get('location'), acao: res.headers.get('access-control-allow-origin') };
   };
+  req.getCookie = () => cookie;
+  return req;
 }
+
+// SSE-Stream öffnen und Events sammeln (für den Chat-Relay-Test)
+async function openSse(cookie) {
+  const ctrl = new AbortController();
+  const res = await fetch(base + '/api/chat/stream', { headers: { Cookie: cookie }, signal: ctrl.signal });
+  const events = [];
+  (async () => {
+    try {
+      const reader = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '';
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let i;
+        while ((i = buf.indexOf('\n\n')) !== -1) {
+          const block = buf.slice(0, i);
+          buf = buf.slice(i + 2);
+          const ev = (block.match(/^event: (.+)$/m) || [])[1];
+          const data = (block.match(/^data: (.+)$/m) || [])[1];
+          if (ev && data) { try { events.push({ event: ev, data: JSON.parse(data) }); } catch (e) {} }
+        }
+      }
+    } catch (e) { /* abort */ }
+  })();
+  return { events, close: () => { try { ctrl.abort(); } catch (e) {} } };
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let web;
 let anon;
@@ -387,9 +418,11 @@ test('social: Anfrage web→admin → pending; doppelt → 409; admin sieht inco
   socialRequestId = req.id;
 });
 
-test('social: vor Freundschaft — Nachricht → 403, Besuch → 403', async () => {
-  let r = await web('/api/social/messages', { method: 'POST', body: { toUserId: socialAdminId, body: 'hi' } });
-  assertEq(r.status, 403, 'nicht-freund nachricht 403');
+test('social: vor Freundschaft — Pinnwand-Post → 403, Chat-Send → 403, Besuch → 403', async () => {
+  let r = await web('/api/social/board', { method: 'POST', body: { ownerId: socialAdminId, body: 'hi' } });
+  assertEq(r.status, 403, 'nicht-freund pinnwand 403');
+  r = await web('/api/chat/send', { method: 'POST', body: { to: socialAdminId, env: { v: 1, iv: 'AAAAAAAAAAAAAAAA', ct: 'QUJD' } } });
+  assertEq(r.status, 403, 'nicht-freund chat 403');
   r = await web('/api/social/visit/' + socialAdminId, { method: 'POST' });
   assertEq(r.status, 403, 'nicht-freund besuch 403');
 });
@@ -406,26 +439,87 @@ test('social: admin nimmt an → beide friends list; gegenseitige Anfrage auto-a
   assertEq(r.status, 409, 'bereits freunde → 409');
 });
 
-test('social: Nachricht friend→friend; inbox unread; GET messages markiert gelesen', async () => {
-  let r = await web('/api/social/messages', { method: 'POST', body: { toUserId: socialAdminId, body: 'Hallo Admin! 👋' } });
-  assertEq(r.status, 200, 'senden ok');
-  assert(r.json.id > 0, 'id');
-  r = await web('/api/social/messages', { method: 'POST', body: { toUserId: socialAdminId, body: '   ' } });
-  assertEq(r.status, 400, 'leere nachricht 400');
-  r = await admin('/api/social/inbox');
-  const conv = r.json.conversations.find((c) => c.partner && c.partner.userId === socialUserId);
-  assert(conv, 'admin hat konversation mit user');
-  assertEq(conv.unread, 1, 'unread=1');
-  assertEq(conv.lastBody, 'Hallo Admin! 👋', 'lastBody');
-  r = await admin('/api/social/messages?with=' + socialUserId);
-  assertEq(r.status, 200, 'lesen ok');
-  assertEq(r.json.messages.length, 1, '1 nachricht');
-  assertEq(r.json.markedRead, 1, '1 als gelesen markiert');
-  r = await admin('/api/social/inbox');
-  assertEq(r.json.conversations.find((c) => c.partner && c.partner.userId === socialUserId).unread, 0, 'danach unread=0');
-  // messages ohne friend → 403
-  r = await admin('/api/social/messages?with=' + socialUserId + 'x');
-  assertEq(r.status, 400, 'ungültige with → 400');
+test('social: Pinnwand — eigener Post ok, Freund postet/liest, Nicht-Freund 403, Löschen nur Autor/Owner', async () => {
+  let r = await web('/api/social/board', { method: 'POST', body: { body: 'Hallo Pinnwand! 🌱' } }); // eigene Pinnwand
+  assertEq(r.status, 200, 'eigener post ok ' + JSON.stringify(r.json));
+  r = await web('/api/social/board?owner=me');
+  assertEq(r.status, 200, 'eigene lesen ok');
+  assert(r.json.posts.some((p) => p.body === 'Hallo Pinnwand! 🌱' && p.author.userId === socialUserId), 'eigener post sichtbar');
+  // Freund darf auf web's Board posten und lesen
+  r = await admin('/api/social/board', { method: 'POST', body: { ownerId: socialUserId, body: 'Cooler Companion! 🐾' } });
+  assertEq(r.status, 200, 'freund postet auf web-board');
+  r = await web('/api/social/board?owner=' + socialAdminId); // admin's board (leer, aber Freund darf lesen)
+  assertEq(r.status, 200, 'freund liest admin-board');
+  r = await admin('/api/social/board?owner=' + socialUserId);
+  assert(r.json.posts.some((p) => p.body === 'Cooler Companion! 🐾'), 'admin sieht post auf web-board');
+  // Nicht-Freund (anon = itest_open Session) → 403
+  r = await anon('/api/social/board?owner=' + socialUserId);
+  assertEq(r.status, 403, 'nicht-freund lesen 403');
+  r = await anon('/api/social/board', { method: 'POST', body: { ownerId: socialUserId, body: 'spam' } });
+  assertEq(r.status, 403, 'nicht-freund posten 403');
+  // Löschen: Autor darf eigenen Post löschen; web (nicht Autor) darf fremden Post auf eigener Board NICHT löschen? -> web IST owner -> darf
+  const board = (await web('/api/social/board?owner=me')).json.posts;
+  const adminPost = (await web('/api/social/board?owner=' + socialUserId)).json.posts.find((p) => p.body === 'Cooler Companion! 🐾');
+  r = await anon('/api/social/board/' + adminPost.id, { method: 'DELETE' });
+  assertEq(r.status, 403, 'nicht-autor/nicht-owner löschen 403');
+  r = await admin('/api/social/board/' + adminPost.id, { method: 'DELETE' }); // Autor löscht
+  assertEq(r.status, 200, 'autor löscht eigenen post');
+  r = await web('/api/social/board?owner=' + socialUserId);
+  assert(!r.json.posts.some((p) => p.id === adminPost.id), 'post weg');
+});
+
+test('chat: Keys — PUT valides ECDH-JWK ok, invalid → 400, Freund-Key lesbar, Nicht-Freund → 403', async () => {
+  const kp = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey']);
+  const jwk = await crypto.subtle.exportKey('jwk', kp.publicKey);
+  let r = await web('/api/chat/keys', { method: 'PUT', body: { publicKey: jwk } });
+  assertEq(r.status, 200, 'PUT key web ok');
+  const kp2 = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey']);
+  const jwk2 = await crypto.subtle.exportKey('jwk', kp2.publicKey);
+  r = await admin('/api/chat/keys', { method: 'PUT', body: { publicKey: jwk2 } });
+  assertEq(r.status, 200, 'PUT key admin ok');
+  r = await web('/api/chat/keys', { method: 'PUT', body: { publicKey: { kty: 'RSA' } } });
+  assertEq(r.status, 400, 'invalid jwk 400');
+  r = await web('/api/chat/keys?user=' + socialAdminId);
+  assertEq(r.status, 200, 'freund-key lesbar');
+  assertEq(r.json.publicKey.kty, 'EC', 'EC key');
+  assertEq(r.json.publicKey.crv, 'P-256', 'P-256');
+  const users = (await admin('/api/admin/users')).json.users;
+  const openId = users.find((u) => u.username === 'itest_open').id;
+  r = await web('/api/chat/keys?user=' + openId);
+  assertEq(r.status, 403, 'nicht-freund key 403');
+});
+
+test('chat: send an offline friend → 409; online → SSE-Relay 1:1, serverseitig wird nichts gespeichert', async () => {
+  const env = { v: 1, iv: 'AAAAAAAAAAAAAAAA', ct: 'RUQyRS1URUNIWA==' };
+  // offline (kein SSE-Stream von admin) → 409
+  let r = await web('/api/chat/send', { method: 'POST', body: { to: socialAdminId, env } });
+  assertEq(r.status, 409, 'offline → 409 peer offline');
+  // invalid envelope → 400
+  r = await web('/api/chat/send', { method: 'POST', body: { to: socialAdminId, env: { v: 1, iv: '!!!', ct: 'AAAA' } } });
+  assertEq(r.status, 400, 'invalid envelope 400');
+  // admin online: SSE öffnen
+  const sse = await openSse(admin.getCookie());
+  await sleep(400);
+  assert(sse.events.some((e) => e.event === 'hello'), 'hello empfangen');
+  r = await web('/api/chat/send', { method: 'POST', body: { to: socialAdminId, env } });
+  assertEq(r.status, 200, 'online send ok');
+  assert(r.json.delivered >= 1, 'delivered >= 1');
+  let msg = null;
+  const deadline = Date.now() + 3000;
+  while (Date.now() < deadline && !msg) {
+    msg = sse.events.find((e) => e.event === 'msg');
+    if (!msg) await sleep(100);
+  }
+  assert(msg, 'msg per SSE empfangen');
+  assertEq(JSON.stringify(msg.data.env), JSON.stringify(env), 'Envelope 1:1 durchgereicht (Server sieht nur Ciphertext)');
+  assertEq(msg.data.from, socialUserId, 'from = absender');
+  sse.close();
+  // serverseitig nichts gespeichert: alte messages-Tabelle (falls aus Alt-DB vorhanden) bleibt leer
+  const t = await db.query("SELECT to_regclass('public.messages') AS t");
+  if (t.rows[0].t) {
+    const c = await db.query('SELECT COUNT(*)::int AS c FROM messages');
+    assertEq(c.rows[0].c, 0, 'messages-Tabelle bleibt leer — Chat wird nicht gespeichert');
+  }
 });
 
 test('social: leaderboard global + friends scope + limit', async () => {
@@ -460,8 +554,10 @@ test('social: Freundschaft entfernen → danach Nachricht/Besuch → 403', async
   assertEq(r.status, 200, 'delete ok');
   r = await web('/api/social/friends');
   assert(!r.json.friends.some((f) => f.userId === socialAdminId), 'nicht mehr in liste');
-  r = await web('/api/social/messages', { method: 'POST', body: { toUserId: socialAdminId, body: 'noch da?' } });
-  assertEq(r.status, 403, 'nach delete 403');
+  r = await web('/api/chat/send', { method: 'POST', body: { to: socialAdminId, env: { v: 1, iv: 'AAAAAAAAAAAAAAAA', ct: 'QUJD' } } });
+  assertEq(r.status, 403, 'chat nach delete 403');
+  r = await web('/api/social/board', { method: 'POST', body: { ownerId: socialAdminId, body: 'noch da?' } });
+  assertEq(r.status, 403, 'pinnwand nach delete 403');
   r = await web('/api/social/visit/' + socialAdminId, { method: 'POST' });
   assertEq(r.status, 403, 'besuch nach delete 403');
 });
@@ -490,7 +586,7 @@ test('admin: users list + toggle-admin + delete (nicht sich selbst)', async () =
   const started = await start({ port: 0, databaseUrl: process.env.DATABASE_URL });
   const server = started.server;
   const db = started.db;
-  await db.query('TRUNCATE pairing_tokens, device_tokens, sync_state, users, invitations, settings, friendships, messages, visits RESTART IDENTITY CASCADE');
+  await db.query('TRUNCATE pairing_tokens, device_tokens, sync_state, users, invitations, settings, friendships, visits, board_posts, chat_keys RESTART IDENTITY CASCADE');
   base = 'http://127.0.0.1:' + server.address().port;
   web = client();
   anon = client();
