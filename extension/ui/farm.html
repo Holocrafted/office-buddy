@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14161f">
+  <title>Office Buddy — Farm</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <h1>Farm</h1>
+  <p class="hint">Idle-Game: Pflanzen wachsen offline weiter (Zeitstempel). Gießen = +25 % sofort &amp; 3× Speed für 60 s. Boden pro Feld upgraden (kostet Farm-XP). Ab Level 5: Prestige → permanenter Bonus + größeres Feld. Reife Ernte antippen = ernten.</p>
+
+  <div id="offline-banner" style="display:none;background:var(--panel);border:3px solid var(--accent);border-radius:4px;padding:8px 10px;margin:6px 0;font-size:12px"></div>
+
+  <div class="farm-top">
+    <div>
+      <div class="farm-level" id="farm-level"></div>
+      <div class="bar farm-xpbar"><div id="farm-xpbar-fill"></div></div>
+      <div id="farm-prestige" class="muted" style="font-size:11px;margin-top:2px"></div>
+    </div>
+    <canvas id="buddy-decal" width="64" height="64"></canvas>
+  </div>
+
+  <div class="card" style="padding:8px 12px;margin:8px 0">
+    <b>🏆 Best-Liste</b>
+    <div id="best-list" class="muted" style="font-size:12px">—</div>
+  </div>
+
+  <h2>Saatgut</h2>
+  <div class="seed-bar" id="seed-bar"></div>
+
+  <h2>Werkzeuge</h2>
+  <div class="buttons" style="margin-top:4px;flex-wrap:wrap">
+    <button class="secondary tool selected" data-tool="plant">🌱 Pflanzen</button>
+    <button class="secondary tool" data-tool="water">🚿 Gießen (3× 60 s)</button>
+    <button class="secondary tool" data-tool="soil">⛏️ Boden upgraden</button>
+    <button class="secondary tool" data-tool="harvest">✋ Ernten</button>
+    <button id="btn-prestige" class="danger" style="display:none">♻️ Prestige</button>
+  </div>
+
+  <h2>Felder <span id="field-info" class="muted" style="font-size:11px"></span></h2>
+  <div class="farm-grid" id="farm-grid" style="grid-template-columns:repeat(4,1fr)"></div>
+
+  <div class="buttons">
+    <button class="secondary" id="back">← Minigames</button>
+  </div>
+  <p id="msg"></p>
+
+  <script src="../lib/state.js"></script>
+  <script src="../lib/storage.js"></script>
+  <script src="../lib/farm.js"></script>
+  <script src="api.js"></script>
+  <script src="render.js"></script>
+  <script src="farm.js"></script>
+</body>
+</html>

@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14161f">
+  <title>Office Buddy — Sozial</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/favicon-32.png" sizes="32x32">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <img src="/icons/icon-192.png" alt="Office Buddy Logo">
+      <h1>Sozial</h1>
+      <span class="spacer"></span>
+      <a href="/">← Dashboard</a>
+    </div>
+
+    <div class="card" style="padding:8px 12px">
+      🔔 Browser-Benachrichtigungen (Web):
+      <label style="font-size:12px"><input type="checkbox" id="wn-chat"> 💬 Chat</label>
+      <label style="font-size:12px"><input type="checkbox" id="wn-board"> 📌 Pinnwand</label>
+      <button id="wn-perm" class="secondary" style="min-height:32px;padding:2px 10px;font-size:11px">erlauben</button>
+      <span class="muted" style="font-size:10px">Chat-Notifications zeigen aus E2E-Gründen keinen Inhalt. Nur wenn das Tab im Hintergrund ist.</span>
+    </div>
+
+    <div class="card">
+      <h2>Bestenliste <span class="muted" style="text-transform:none;letter-spacing:0">(nur Stats: Level/XP)</span></h2>
+      <div style="margin-bottom:6px">
+        <button id="lb-global" class="secondary">🌍 Global</button>
+        <button id="lb-friends" class="secondary">👥 Freunde</button>
+      </div>
+      <div id="leaderboard"><p class="muted">lädt…</p></div>
+    </div>
+
+    <div class="card">
+      <h2>Freunde</h2>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <input id="friend-name" placeholder="Benutzername" autocomplete="off" style="flex:1;min-width:140px">
+        <button id="friend-add">➕ Anfrage senden</button>
+      </div>
+      <p class="msg" id="friend-msg"></p>
+      <h2 style="margin-top:12px">Anfragen</h2>
+      <div id="requests"><p class="muted">—</p></div>
+      <h2 style="margin-top:12px">Freunde</h2>
+      <div id="friends"><p class="muted">—</p></div>
+    </div>
+
+    <div class="card">
+      <h2>💬 E2E-Chat <span class="badge ok" style="font-family:var(--px-font);font-size:10px;padding:2px 6px;border-radius:3px;background:var(--accent);color:#10131c">online-only</span></h2>
+      <p class="muted" style="font-size:11px">Ende-zu-Ende verschlüsselt (ECDH P-256 + AES-GCM, Schlüssel nur im Browser) — der Server sieht nur Ciphertext und speichert nichts. Beide müssen online sein, sonst geht nichts.</p>
+      <div id="chat-partners"><p class="muted">—</p></div>
+      <div id="chat" style="display:none">
+        <div style="display:flex;align-items:center;gap:8px;margin:8px 0">
+          <button id="chat-back" class="secondary" style="min-height:36px;padding:4px 10px;font-size:12px">← zurück</button>
+          <b id="chat-with"></b>
+          <span id="chat-status" class="dev-meta"></span>
+        </div>
+        <div id="chat-log" style="max-height:300px;overflow-y:auto;background:var(--bg);border:3px solid var(--panel-edge);border-radius:4px;padding:8px;margin-bottom:8px"></div>
+        <div style="display:flex;gap:8px">
+          <input id="chat-text" maxlength="2000" placeholder="E2E-Nachricht…" autocomplete="off" style="flex:1">
+          <button id="chat-send">➤</button>
+        </div>
+        <p class="msg" id="chat-msg"></p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Companion besuchen</h2>
+      <p class="muted" style="font-size:11px">Freund anklicken → sein Companion erscheint hier inkl. Pinnwand. Der Besuch wird beim Freund protokolliert.</p>
+      <div id="visit-panel" style="display:none">
+        <div style="text-align:center">
+          <canvas id="visit-canvas" width="128" height="128" style="image-rendering:pixelated;width:min(40vw,128px);height:auto"></canvas>
+          <div id="visit-info" class="muted" style="font-family:var(--px-font);font-size:12px;margin-top:6px"></div>
+          <div id="visit-stats"></div>
+        </div>
+        <h2 style="margin-top:12px">📌 Pinnwand von <span id="board-owner-name"></span></h2>
+        <div id="board-list"><p class="muted">—</p></div>
+        <div style="display:flex;gap:8px;margin-top:6px">
+          <input id="board-text" maxlength="2000" placeholder="Eintrag auf die Pinnwand…" autocomplete="off" style="flex:1">
+          <button id="board-send">📌</button>
+        </div>
+        <div class="emoji-row" data-for="board-text">
+          <button type="button">😀</button><button type="button">👍</button><button type="button">❤️</button><button type="button">🔥</button><button type="button">🎉</button><button type="button">🐾</button><button type="button">🥕</button><button type="button">😴</button>
+        </div>
+        <p class="msg" id="board-msg"></p>
+      </div>
+      <h2 style="margin-top:12px">Meine Besucher</h2>
+      <div id="visitors"><p class="muted">—</p></div>
+    </div>
+
+    <div class="card">
+      <h2>📌 Meine Pinnwand <span id="own-board-badge"></span></h2>
+      <div id="own-board"><p class="muted">—</p></div>
+      <div style="display:flex;gap:8px;margin-top:6px">
+        <input id="own-board-text" maxlength="2000" placeholder="Eintrag…" autocomplete="off" style="flex:1">
+        <button id="own-board-send">📌</button>
+      </div>
+      <div class="emoji-row" data-for="own-board-text">
+        <button type="button">😀</button><button type="button">👍</button><button type="button">❤️</button><button type="button">🔥</button><button type="button">🎉</button><button type="button">🐾</button><button type="button">🥕</button><button type="button">😴</button>
+      </div>
+      <p class="msg" id="own-board-msg"></p>
+    </div>
+  </div>
+
+  <script src="/vendor/render.js"></script>
+  <script src="/e2e.js"></script>
+  <script src="/social.js"></script>
+</body>
+</html>

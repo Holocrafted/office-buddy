@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14161f">
+  <title>Office Buddy — Minigames</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <h1>Minigames</h1>
+  <p class="hint" style="margin-top:0">Dein Companion spielt mit — jede Runde gibt XP <span id="hub-buddy"></span></p>
+
+  <div class="game-hub" id="hub">
+    <div class="game-card" data-game="reaction">
+      <div class="game-icon">⚡</div>
+      <div class="game-name">Klick bei Grün</div>
+      <div class="game-desc">Reaktionsspiel — 5 Runden, je schneller desto mehr XP.</div>
+      <div class="game-best" data-best>—</div>
+      <button class="block">▶ Starten</button>
+    </div>
+    <div class="game-card" data-game="jump">
+      <div class="game-icon">🏃</div>
+      <div class="game-name">Jump &amp; Run</div>
+      <div class="game-desc">Spring mit deinem Companion über Hindernisse — Level werden schneller.</div>
+      <div class="game-best" data-best>—</div>
+      <button class="block">▶ Starten</button>
+    </div>
+    <div class="game-card" data-game="battle">
+      <div class="game-icon">🧹</div>
+      <div class="game-name">VS Tickets &amp; Staub</div>
+      <div class="game-desc">Wellen-Schlacht: Companion saugt selbst, du platzierst Türme und saugst mit.</div>
+      <div class="game-best" data-best>—</div>
+      <button class="block">▶ Starten</button>
+    </div>
+    <div class="game-card" data-game="farm">
+      <div class="game-icon">🥕</div>
+      <div class="game-name">Farm</div>
+      <div class="game-desc">Pflanze, gieße, ernte — offline weiterwachsend, Level schalten neue Kulturen frei.</div>
+      <div class="game-best" data-best>—</div>
+      <button class="block">▶ Starten</button>
+    </div>
+  </div>
+
+  <div class="buttons">
+    <button class="secondary" id="back">← Zurück zum Buddy</button>
+  </div>
+
+  <script src="../lib/state.js"></script>
+  <script src="../lib/storage.js"></script>
+  <script src="api.js"></script>
+  <script src="render.js"></script>
+  <script src="games.js"></script>
+</body>
+</html>

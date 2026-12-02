@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14161f">
+  <title>Office Buddy</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <h1 id="buddy-name">Office Buddy</h1>
+
+  <div class="stage">
+    <canvas id="buddy" width="160" height="160" title="Klicken = streicheln · 🥕 draufziehen = füttern"></canvas>
+    <div id="level"></div>
+    <div id="mood"></div>
+    <div id="sync-status"></div>
+  </div>
+
+  <h2>Companion</h2>
+  <div id="stats-companion" class="stat-icons"></div>
+  <div class="buttons">
+    <button data-care="feed" id="btn-feed">🥕 Füttern</button>
+    <button data-care="pet" id="btn-pet">❤️ Streicheln</button>
+  </div>
+  <p class="hint">Tipp: <span id="carrot" draggable="true" title="Auf den Companion ziehen">🥕</span> ziehen = füttern · Klick = streicheln</p>
+
+  <h2>Du</h2>
+  <div id="stats-user" class="stat-icons"></div>
+  <div class="buttons">
+    <button data-care="drink">💧 Trinken</button>
+    <button data-care="break">🌙 Pause</button>
+  </div>
+
+  <div id="calendar-section">
+    <h2>Kalender</h2>
+    <div id="calendar-list" class="muted">—</div>
+  </div>
+
+  <div class="buttons">
+    <button class="secondary" id="open-calendar">📅 Kalender</button>
+    <button class="secondary" id="open-minigame">🎮 Minigames</button>
+    <button class="secondary" id="open-burn">🔥 Sorgen loswerden</button>
+    <button class="secondary" id="open-options">⚙️ Optionen</button>
+  </div>
+  <p id="care-msg"></p>
+
+  <script src="../lib/state.js"></script>
+  <script src="../lib/storage.js"></script>
+  <script src="../lib/calendar.js"></script>
+  <script src="api.js"></script>
+  <script src="render.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

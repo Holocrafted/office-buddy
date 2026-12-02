@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14161f">
+  <title>Office Buddy — Neuer Companion</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <h1>Neuer Companion</h1>
+  <input type="text" id="name" maxlength="24" placeholder="Name deines Companions" autocomplete="off">
+
+  <h2>Spezies wählen</h2>
+  <div class="species-cards" id="species-cards"></div>
+
+  <h2>Farbe wählen</h2>
+  <div class="swatches" id="swatches"></div>
+
+  <div class="stage">
+    <canvas id="preview" width="128" height="128"></canvas>
+  </div>
+
+  <div class="buttons">
+    <button id="create">▶ Companion erstellen</button>
+  </div>
+  <p id="msg"></p>
+
+  <script src="../lib/species.js"></script>
+  <script src="api.js"></script>
+  <script src="render.js"></script>
+  <script src="onboarding.js"></script>
+</body>
+</html>

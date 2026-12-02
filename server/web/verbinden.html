@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14161f">
+  <title>Office Buddy verbinden</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/favicon-32.png" sizes="32x32">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="wrap">
+    <div class="card center-card">
+      <img src="/icons/icon-192.png" alt="">
+      <h1 style="font-family:var(--px-font);letter-spacing:2px;font-size:16px;text-transform:uppercase">Extension verbinden</h1>
+      <p id="status">Verbinde…</p>
+    </div>
+  </div>
+  <script>
+    const token = new URLSearchParams(location.search).get('t');
+    fetch('/api/pairing/claim', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token })
+    }).then(async (r) => {
+      const j = await r.json();
+      const el = document.getElementById('status');
+      if (j.ok) {
+        el.textContent = '✓ Verbunden! Die Extension kann jetzt synchronisieren.';
+      } else if (r.status === 410) {
+        el.textContent = 'Dieser Token wurde bereits verwendet oder ist abgelaufen (gültig: 5 Min, einmalig). Bitte in der Extension neu auf „Jetzt verbinden“ klicken.';
+      } else if (r.status === 401) {
+        el.textContent = 'Nicht eingeloggt — bitte zuerst anmelden.';
+      } else {
+        el.textContent = 'Fehler: ' + (j.error || r.status);
+      }
+    }).catch(() => {
+      document.getElementById('status').textContent = 'Netzwerkfehler — bitte Seite neu laden.';
+    });
+  </script>
+</body>
+</html>

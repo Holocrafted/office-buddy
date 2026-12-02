@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14161f">
+  <title>Office Buddy — Sprite-Übersicht (Admin/Debug)</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <h1 style="font-family:var(--px-font);font-size:15px;letter-spacing:2px;text-transform:uppercase;margin:0 0 6px">Sprite-Übersicht (8-Bit, Debug)</h1>
+  <p class="muted">Alle Spezies × Farben × Stimmungen + Animationszustände. Quelle: <code>/vendor/render.js</code> (aus <code>extension/ui/render.js</code> gebaut).</p>
+  <div id="grid"></div>
+  <p id="fallback" class="muted" style="display:none">Hinweis: <code>/vendor/render.js</code> fehlt — bitte <code>scripts/pack-extensions.sh</code> ausführen (passiert beim Image-Build automatisch).</p>
+  <script src="/vendor/species.js"></script>
+  <script src="/vendor/render.js"></script>
+  <script src="/admin/sprites.js"></script>
+</body>
+</html>
