@@ -38,6 +38,33 @@
     <span class="muted" style="font-size:11px">Min (0 = aus)</span>
   </div>
   <p class="muted" style="font-size:11px">Änderungen wirken sofort (Alarme werden neu gesetzt). Standard: 60 / 90 Min.</p>
+
+  <h2>🔔 Benachrichtigungen — einzeln an/aus</h2>
+  <div class="notif-row">
+    <input type="checkbox" id="notif-drink"><label for="notif-drink">💧 Trinken-Erinnerung</label>
+    <span class="muted" style="font-size:11px">alle</span>
+    <input type="number" id="notif-drink-min" min="5" max="1440" step="5" style="width:70px">
+    <span class="muted" style="font-size:11px">Min</span>
+  </div>
+  <div class="notif-row">
+    <input type="checkbox" id="notif-break"><label for="notif-break">🌙 Pausen-Erinnerung</label>
+    <span class="muted" style="font-size:11px">alle</span>
+    <input type="number" id="notif-break-min" min="5" max="1440" step="5" style="width:70px">
+    <span class="muted" style="font-size:11px">Min</span>
+  </div>
+  <div class="notif-row">
+    <input type="checkbox" id="notif-calendar"><label for="notif-calendar">📅 Kalender-Termine</label>
+    <span class="muted" style="font-size:11px"></span>
+    <input type="number" id="notif-cal-min" min="0" max="1440" step="5" style="width:70px">
+    <span class="muted" style="font-size:11px">Min vorher</span>
+  </div>
+  <div class="notif-row">
+    <input type="checkbox" id="notif-low"><label for="notif-low">🥕 Companion-Stat niedrig</label>
+    <span class="muted" style="font-size:11px">unter</span>
+    <input type="number" id="notif-low-th" min="5" max="90" step="5" style="width:70px">
+    <span class="muted" style="font-size:11px">/100</span>
+  </div>
+  <p class="muted" style="font-size:11px">Klick auf eine Benachrichtigung öffnet immer das Popup. „Companion-Stat niedrig“ meldet sich einmalig pro Stat, bis er wieder über der Schwelle ist.</p>
   <p id="msg"></p>
   <p id="sync-status" class="muted"></p>
   <p style="font-size:12px;color:var(--muted)">
@@ -47,6 +74,7 @@
   <h2>Companion verwalten</h2>
   <p class="muted" style="font-size:12px">Name, Spezies und Farbe änderst du im Web-Dashboard (Server-URL oben eintragen, dann dort einloggen → „Companion einrichten/ändern“). Die Änderung kommt per Sync hier an. Die Sprite-Debug-Übersicht liegt im Admin-Panel des Dashboards (<code>/admin</code>).</p>
   <script src="../lib/storage.js"></script>
+  <script src="../lib/notifications.js"></script>
   <script src="api.js"></script>
   <script src="options.js"></script>
 </body>

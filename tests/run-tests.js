@@ -323,9 +323,8 @@ test('reminders: setupReminders legt drink(60min)/break(90min)-Alarme an; Alarm 
   fired({ name: 'reminder:drink' });
   assertEq(notifications.length, 1, 'eine Notification bei Alarm');
   assertEq(notifications[0].opts.title, 'Wasser trinken!', 'Titel deutsch');
-  assert(clickListeners.length > 0, 'onClicked registriert');
-  clickListeners[0]('x');
-  assert(popupOpened, 'Klick auf Notification öffnet Popup');
+  // onClicked wird NICHT mehr pro setup registriert (einmalig global in background.js)
+  assertEq(clickListeners.length, 0, 'kein onClicked mehr in setupReminders (global in background)');
   fired({ name: 'reminder:break' });
   assertEq(notifications[1].opts.title, 'Bildschirmpause!', 'break-Notification');
 });
@@ -747,6 +746,39 @@ test('reminders: setupReminders mit Settings — custom period, 0 löscht Alarm,
   assert(created.some((a) => a.name === 'reminder:drink' && a.opts.periodInMinutes === 15), 'drink 15');
   assert(!created.some((a) => a.name === 'reminder:break'), 'break 0 -> kein create');
   assert(cleared.indexOf('reminder:break') !== -1 && cleared.indexOf('reminder:drink') !== -1, 'alte Alarme werden gecleared');
+});
+
+
+/* ---------- notifications: granulare Config (Defaults, Merge, Legacy, alarmPlan) ---------- */
+
+test('notifications: merge — Defaults + Teil-Settings + Legacy reminders-Fallback', () => {
+  const N = require('../extension/lib/notifications.js');
+  const d = N.merge(null);
+  assertEq(d.drink.periodInMinutes, 60, 'default drink 60');
+  assertEq(d.calendar.minutesBefore, 30, 'default calendar 30');
+  assertEq(d.companionLow.threshold, 30, 'default low 30');
+  assert(N.isEnabled(d, 'drink') && N.isEnabled(d, 'calendar'), 'alles default an');
+  const part = N.merge({ notifications: { drink: { enabled: false }, calendar: { minutesBefore: 10 } } });
+  assertEq(part.drink.enabled, false, 'drink aus');
+  assertEq(part.drink.periodInMinutes, 60, 'periode bleibt default');
+  assertEq(part.calendar.minutesBefore, 10, 'calendar 10 min vorher');
+  assertEq(part.break.enabled, true, 'break default an');
+  // Legacy: settings.reminders ohne notifications
+  const legacy = N.merge({ reminders: { drink: { periodInMinutes: 15 }, break: { periodInMinutes: 0 } } });
+  assertEq(legacy.drink.periodInMinutes, 15, 'legacy periode übernommen');
+  assertEq(legacy.drink.enabled, true, 'legacy 15 -> enabled');
+  assertEq(legacy.break.enabled, false, 'legacy 0 -> disabled');
+});
+
+test('notifications: alarmPlan nur enabled+period>0; horizonMs aus minutesBefore', () => {
+  const N = require('../extension/lib/notifications.js');
+  const cfg = N.merge({ notifications: { drink: { enabled: true, periodInMinutes: 25 }, break: { enabled: false, periodInMinutes: 90 } } });
+  const plan = N.alarmPlan(cfg);
+  assertEq(plan.length, 1, 'nur drink');
+  assertEq(plan[0].name, 'reminder:drink', 'name');
+  assertEq(plan[0].periodInMinutes, 25, '25 min');
+  assertEq(N.horizonMs(cfg), 30 * 60000, 'default horizon');
+  assertEq(N.horizonMs(N.merge({ notifications: { calendar: { minutesBefore: 5 } } })), 5 * 60000, '5 min vorher');
 });
 
 /* ---------- Runner ---------- */

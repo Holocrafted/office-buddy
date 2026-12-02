@@ -21,6 +21,7 @@ if (typeof importScripts === 'function') {
     'lib/species.js',
     'lib/storage.js',
     'lib/reminders.js',
+    'lib/notifications.js',
     'lib/minigame.js',
     'lib/burn.js',
     'lib/sync.js',
@@ -32,6 +33,7 @@ const State = (typeof self !== 'undefined' ? self : globalThis).OfficeBuddyState
 const Species = (typeof self !== 'undefined' ? self : globalThis).OfficeBuddySpecies;
 const Storage = (typeof self !== 'undefined' ? self : globalThis).OfficeBuddyStorage;
 const Reminders = (typeof self !== 'undefined' ? self : globalThis).OfficeBuddyReminders;
+const Notifications = (typeof self !== 'undefined' ? self : globalThis).OfficeBuddyNotifications;
 const Minigame = (typeof self !== 'undefined' ? self : globalThis).OfficeBuddyMinigame;
 const Burn = (typeof self !== 'undefined' ? self : globalThis).OfficeBuddyBurn;
 const Sync = (typeof self !== 'undefined' ? self : globalThis).OfficeBuddySync;
@@ -207,8 +209,11 @@ async function refreshCalendar() {
 
 async function notifyUpcoming(cal) {
   if (typeof chrome === 'undefined' || !chrome.notifications) return;
+  const settings = await getSettings();
+  const cfg = Notifications.merge(settings);
+  if (!Notifications.isEnabled(cfg, 'calendar')) return; // Kalender-Benachrichtigungen deaktiviert
   const now = Date.now();
-  const events = Calendar.upcoming(Calendar.mergeEvents(cal.manual, cal.imported, cal.remote), now, Calendar.HORIZON_MS);
+  const events = Calendar.upcoming(Calendar.mergeEvents(cal.manual, cal.imported, cal.remote), now, Notifications.horizonMs(cfg));
   cal.notified = cal.notified || {};
   for (const key of Object.keys(cal.notified)) {
     if (now - cal.notified[key] > Calendar.DAY_MS) delete cal.notified[key]; // alte Einträge prunen
@@ -229,11 +234,13 @@ async function notifyUpcoming(cal) {
 
 /* ---------- Message-Hub ---------- */
 
-// Timer/Reminder-Alarme aus den Settings (neu) aufsetzen — z. B. nach Speichern in den Optionen.
+// Timer/Reminder-Alarme aus den Settings aufsetzen — granular via settings.notifications
+// (enabled + periodInMinutes pro Typ), Legacy settings.reminders wird migriert.
 function applyReminders() {
   if (Reminders && chrome.alarms && chrome.notifications) {
     Storage.get(Storage.KEYS.settings).then((settings) => {
-      Reminders.setupReminders(chrome.alarms, chrome.notifications, chrome.action, settings && settings.reminders);
+      const cfg = Notifications.merge(settings);
+      Reminders.setupReminders(chrome.alarms, chrome.notifications, chrome.action, { drink: cfg.drink, break: cfg.break });
     });
   }
 }
@@ -357,6 +364,13 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage)
     return true; // async response
   });
 
+  // Klick auf JEDE Benachrichtigung öffnet das Popup — einmalig global registriert
+  if (chrome.notifications && chrome.notifications.onClicked) {
+    chrome.notifications.onClicked.addListener(() => {
+      if (chrome.action && typeof chrome.action.openPopup === 'function') chrome.action.openPopup();
+    });
+  }
+
   chrome.runtime.onInstalled.addListener((details) => {
     // Pairing-Onboarding: nur mit konfiguriertem serverUrl (sonst gäbe es ein
     // kaputtes Tab mit Platzhalter-URL).
@@ -381,6 +395,27 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage)
       if (companion) {
         const species = Species.getSpecies(companion.speciesId);
         State.tick(companion, species, now);
+        // granular konfigurierbar: Companion-Stat niedrig -> einmalig benachrichtigen
+        const cfg = Notifications.merge(await getSettings());
+        if (Notifications.isEnabled(cfg, 'companionLow') && chrome.notifications) {
+          const th = Number.isFinite(Number(cfg.companionLow.threshold)) ? Number(cfg.companionLow.threshold) : 30;
+          companion.lowNotified = companion.lowNotified || {};
+          for (const s of State.STATS_COMPANION) {
+            const v = companion.stats[s];
+            if (v < th && !companion.lowNotified[s]) {
+              companion.lowNotified[s] = true;
+              chrome.notifications.create('low:' + s + ':' + now, {
+                type: 'basic',
+                iconUrl: 'ui/icon.png',
+                title: (s === 'hunger' ? '🥕 ' : '❤️ ') + (companion.name || 'Dein Companion') + (s === 'hunger' ? ' hat Hunger!' : ' fühlt sich allein!'),
+                message: 'Stat bei ' + Math.round(v) + '/100 — füttern/streicheln im Popup.',
+                priority: 1,
+              });
+            } else if (v >= th) {
+              delete companion.lowNotified[s]; // Reset, sobald der Stat wieder ok ist
+            }
+          }
+        }
         await saveCompanion(companion);
       }
       const userStats = await getUserStats();
