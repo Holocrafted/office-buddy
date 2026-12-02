@@ -631,37 +631,76 @@ test('gamerun: scoreFor + bestForLevel', () => {
   assertEq(GameRun.bestForLevel({ jump: { levels: { 2: 4550 } } }, 1), 0, 'anderes Level -> 0');
 });
 
-/* ---------- minigames: battle (Wellen) ---------- */
+/* ---------- minigames: battle v2 (Office-Maps, Waves, Türme, Balance-Simulation) ---------- */
 
-test('battle: enemiesForWave — Anzahl/Hp skalieren, Boss jede 5. Welle, Typen office-typisch', () => {
-  const w1 = Battle.enemiesForWave(1, () => 0);
-  assertEq(w1.length, 4, 'W1: 2+1*2 = 4 Gegner');
-  assert(w1.every((e) => e.type === 'ticket'), 'W1 nur Tickets (rand=0)');
-  const w3 = Battle.enemiesForWave(3, () => 0);
-  assertEq(w3.length, 8, 'W3: 2+3*2 = 8');
-  assert(w3.some((e) => e.type === 'dust'), 'ab W2 Staub möglich (rand=0 -> 0<0.3)');
-  const w5 = Battle.enemiesForWave(5, () => 0);
-  assert(w5.some((e) => e.type === 'boss'), 'W5 hat Boss 📋');
-  assert(w5.find((e) => e.type === 'boss').maxHp > Battle.ENEMY_TYPES.boss.hp, 'Boss-HP skaliert');
-  assert(Battle.enemiesForWave(2, () => 0).every((e) => e.hp >= 1), 'hp >= 1');
-  assert(Battle.ENEMY_TYPES.ticket.icon === '📄' && Battle.ENEMY_TYPES.dust.icon === '🌫️', 'Office-Gegner');
+test('battle: 3 Office-Maps, aufsteigend (Waves/HP/Seed)', () => {
+  assertEq(Battle.MAPS.length, 3, '3 Maps');
+  const [m1, m2, m3] = Battle.MAPS;
+  assert(m1.waves < m2.waves && m2.waves < m3.waves, 'Wellen steigen');
+  assert(m1.stars === 1 && m3.stars === 3, 'Sterne');
+  assert(m3.companionHp >= m1.companionHp, 'spätere Maps mehr HP');
+  assert(new Set(Battle.MAPS.map((m) => m.seed)).size === 3, 'eigene Seeds');
 });
 
-test('battle: waveXp, canPlaceTurret, vacuumHit (Cooldown + Radius + Schaden)', () => {
-  assertEq(Battle.waveXp(3, 7), 37, 'waveXp = wave*10 + kills');
-  const slots = new Array(Battle.TURRET_SLOTS).fill(false);
-  assert(Battle.canPlaceTurret(slots, 0, 3).ok === true, 'freier Slot + Punkte ok');
-  slots[0] = true;
-  assertEq(Battle.canPlaceTurret(slots, 0, 3).reason, 'occupied', 'belegt abgelehnt');
-  assertEq(Battle.canPlaceTurret(slots, 1, 2).reason, 'not enough points', 'zu wenig Punkte');
-  assertEq(Battle.canPlaceTurret(slots, 99, 9).reason, 'invalid slot', 'ungültiger Slot');
-  const enemies = [{ x: 100, y: 100, size: 20 }, { x: 300, y: 100, size: 20 }];
-  const v = Battle.vacuumHit(enemies, 110, 100, 1000, 0);
-  assert(v.ok && v.hit.length === 1 && v.dmg === Battle.VACUUM_DMG, 'nur Gegner im Radius getroffen');
-  const v2 = Battle.vacuumHit(enemies, 110, 100, 1000 + 100, 1000);
-  assertEq(v2.ok, false, 'Cooldown greift');
-  const v3 = Battle.vacuumHit(enemies, 110, 100, 1000 + 900, 1000);
-  assert(v3.ok === true, 'nach Cooldown wieder ok');
+test('battle: Waves deterministisch pro (Map, Welle); Gegner office-typisch; Meeting-Boss', () => {
+  for (const m of Battle.MAPS) {
+    assertEq(JSON.stringify(Battle.waveFor(m, 3)), JSON.stringify(Battle.waveFor(m, 3)), 'M' + m.id + ' W3 deterministisch');
+    const w1 = Battle.waveFor(m, 1);
+    assert(w1.length >= 4, 'M' + m.id + ' W1 hat Gegner');
+    assert(w1.every((e) => ['dust', 'ticket', 'meeting'].includes(e.type)), 'nur office Gegner');
+    const bossWave = Battle.waveFor(m, m.id === 3 ? 3 : 5);
+    assert(bossWave.some((e) => e.type === 'meeting' && e.icon === '📅'), 'M' + m.id + ' hat Meeting-Boss 📅');
+    const wLast = Battle.waveFor(m, m.waves);
+    assert(wLast.length >= w1.length, 'Wellen werden dichter');
+  }
+  // Ticket-Gruppen: dx-Versatz innerhalb einer Welle
+  const m1w = Battle.waveFor(Battle.MAPS[0], 2);
+  const dxs = m1w.filter((e) => e.type === 'ticket').map((e) => e.dx);
+  assert(new Set(dxs).size > 1 || dxs.length > 1, 'Ticket-Gruppen versetzt');
+});
+
+test('battle: Türme — 3 Typen mit eigenen Kosten, canPlace/upgradeCost/towerStats', () => {
+  assertEq(Battle.TOWER_ORDER.join(','), 'vacuum,printer,trash', '3 Typen');
+  assert(Battle.TOWERS.vacuum.cost < Battle.TOWERS.printer.cost && Battle.TOWERS.printer.cost < Battle.TOWERS.trash.cost, 'Kosten steigen');
+  const slots = Battle.slotsFor(Battle.MAPS[0]);
+  assertEq(slots.length, 6, '6 Slots');
+  const towers = new Array(6).fill(null);
+  assert(Battle.canPlace(slots, towers, 0, 'vacuum', 3).ok, 'platzierbar mit 3⚡');
+  assertEq(Battle.canPlace(slots, towers, 0, 'vacuum', 2).reason, 'not enough energy', 'zu wenig ⚡');
+  towers[0] = { type: 'vacuum', level: 1 };
+  assertEq(Battle.canPlace(slots, towers, 0, 'printer', 99).reason, 'occupied', 'belegt');
+  assertEq(Battle.canPlace(slots, towers, 99, 'vacuum', 99).reason, 'invalid slot', 'ungültiger Slot');
+  assertEq(Battle.upgradeCost('vacuum', 1), 3, 'L1->2 = cost');
+  assertEq(Battle.upgradeCost('vacuum', 2), 6, 'L2->3 = 2*cost');
+  assertEq(Battle.upgradeCost('vacuum', 3), null, 'max Level erreicht');
+  const s3 = Battle.towerStats('printer', 3);
+  assertEq(s3.dmg, 4, 'L3 dmg 2+2');
+  assert(s3.range > Battle.TOWERS.printer.range, 'L3 mehr Reichweite');
+  assert(Battle.towerStats('trash', 2).slow > 0, 'Papierkorb verlangsamt');
+});
+
+test('battle: BALANCE — simulate(): Greedy-Strategie schafft alle Maps; ohne Türme/Vakuum nicht', () => {
+  for (const m of Battle.MAPS) {
+    const full = Battle.simulate(m);
+    assert(full.ok, 'M' + m.id + ' mit Türmen+Vakuum schaffbar (hpLeft=' + full.hpLeft + ')');
+    assertEq(full.wavesCleared, m.waves, 'M' + m.id + ' alle Wellen');
+    const nothing = Battle.simulate(m, { buyTowers: false, playerVacuum: false });
+    assert(!nothing.ok, 'M' + m.id + ' ohne Spieler-Eingriff NICHT schaffbar (wave ' + nothing.wave + ')');
+  }
+  // auf der härtesten Map sind Türme nötig (Vakuum allein reicht nicht)
+  const hard = Battle.simulate(Battle.MAPS[2], { buyTowers: false });
+  assert(!hard.ok, 'M3 ohne Türme failt — Türme sind relevant');
+});
+
+test('battle: scoreFor + bestForMap', () => {
+  const m = Battle.MAPS[0];
+  const s = Battle.scoreFor(m, { wave: 3, kills: 20, cleared: false });
+  assertEq(s.score, 300 + 200, 'wave*100 + kills*10');
+  assertEq(s.xp, Math.floor(s.score / 50), 'xp = score/50');
+  const s2 = Battle.scoreFor(m, { wave: m.waves, kills: 46, cleared: true });
+  assert(s2.score > s.score && s2.xp > s.xp, 'cleared Bonus');
+  assertEq(Battle.bestForMap({ battle: { levels: { 2: 1234 } } }, 2), 1234, 'best pro Map');
+  assertEq(Battle.bestForMap(null, 1), 0, 'default 0');
 });
 
 /* ---------- minigames: farm ---------- */

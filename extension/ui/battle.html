@@ -4,29 +4,39 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#14161f">
-  <title>Office Buddy — VS Tickets &amp; Staub</title>
+  <title>Office Buddy — VS Tickets, Staub &amp; Meetings</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <h1>VS Tickets &amp; Staub</h1>
-  <p class="hint">Klick auf Gegner = saugen (Flächenschaden) · Klick auf leeres Turm-Feld = 🧹-Turm ({cost} Punkte) · Companion saugt selbst mit.</p>
-  <div class="stage">
-    <canvas id="game" class="game-canvas" width="480" height="280"></canvas>
-  </div>
-  <div id="hud" class="hud"></div>
-  <div class="buttons">
-    <button id="start">▶ Welle 1 starten</button>
-    <button class="secondary" id="back">← Minigames</button>
-  </div>
-  <div id="gameover" style="display:none">
-    <p id="go-text"></p>
+  <h1>VS Tickets, Staub &amp; Meetings</h1>
+
+  <div id="map-select">
+    <p class="hint">Wellen spawnen von selbst. Dein Companion saugt automatisch mit. Tippe auf Gegner = Vakuumstoß, tippe auf einen Turm-Slot = gewählten Turm bauen, tippe auf einen Turm = upgraden. Währung: ⚡ Energie pro Kill.</p>
+    <div class="game-hub" id="map-list"></div>
     <div class="buttons">
-      <button id="retry">↻ Nochmal</button>
+      <button class="secondary" id="back">← Minigames</button>
     </div>
   </div>
-  <p id="msg"></p>
+
+  <div id="game-view" style="display:none">
+    <div id="hud" class="hud"></div>
+    <div class="stage">
+      <canvas id="game" class="game-canvas" width="480" height="280"></canvas>
+    </div>
+    <div id="tower-bar" style="display:flex;gap:8px;justify-content:center;margin:6px 0;flex-wrap:wrap"></div>
+    <div class="buttons">
+      <button class="secondary" id="btn-abort">■ Aufgeben</button>
+      <button class="secondary" id="btn-maps">← Kartenwahl</button>
+    </div>
+    <div id="overlay" style="display:none;text-align:center;margin-top:8px">
+      <p id="overlay-text" style="font-family:var(--px-font);font-size:13px"></p>
+      <div class="buttons" id="overlay-buttons"></div>
+    </div>
+    <p id="msg"></p>
+  </div>
 
   <script src="../lib/state.js"></script>
+  <script src="../lib/storage.js"></script>
   <script src="../lib/battle.js"></script>
   <script src="api.js"></script>
   <script src="render.js"></script>
