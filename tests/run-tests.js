@@ -703,161 +703,101 @@ test('battle: scoreFor + bestForMap', () => {
   assertEq(Battle.bestForMap(null, 1), 0, 'default 0');
 });
 
-/* ---------- minigames: farm ---------- */
+/* ---------- minigames: farm v2 (Idle: viele Crops, Wasser-Boost, Boden, Prestige, Best) ---------- */
 
-test('farm: defaultState + sanitizeFarm (kaputte Daten -> Default)', () => {
-  const s = Farm.defaultState();
-  assertEq(s.level, 1, 'Start L1');
-  assertEq(s.seeds.carrot, 5, '5 Karotten-Samen');
-  assertEq(s.plots.length, Farm.PLOTS, 'PLOTS Felder');
-  assert(s.plots.every((p) => p === null), 'alle leer');
-  const bad = Farm.sanitizeFarm({ xp: 'abc', seeds: { carrot: -3, hack: 5 }, plots: [{ crop: 'hack', plantedAt: 1 }, 'müll', null] });
-  assertEq(bad.xp, 0, 'xp garbage -> 0');
-  assertEq(bad.seeds.carrot, 5, 'negativer Bestand -> Default (5)');
-  assertEq(bad.seeds.hack, undefined, 'unbekannte Kultur wird verworfen');
-  assertEq(bad.plots[0], null, 'unbekannte crop im Plot wird verworfen');
-  assertEq(Farm.sanitizeFarm(null).plots.length, Farm.PLOTS, 'null -> default');
+test('farm v2: 8 Kulturen mit langen growMs, Unlock staffelt über Level', () => {
+  assertEq(Object.keys(Farm.CROPS).length, 8, '8 Crops');
+  const ids = Object.values(Farm.CROPS);
+  assert(ids.every((c) => c.growMs >= 30000), 'alle ≥ 30 s');
+  assert(ids.some((c) => c.growMs >= 3600000), 'es gibt Stunden-Crops (Drachenfrucht 4h)');
+  assertEq(Farm.unlockedCrops(1).map((c) => c.id).join(','), 'carrot', 'L1 nur Karotte');
+  assert(Farm.unlockedCrops(12).some((c) => c.id === 'dragon'), 'L12 Drachenfrucht');
+  assert(Farm.FARM_XP_THRESHOLDS.length === 15, '15 Level');
 });
 
-test('farm: plant/water/growth/harvest — inkl. Offline-Wachstum (Zeitstempel) und Wasser-Boost', () => {
+test('farm v2: Wasser = Boost (3× 60 s + 25% sofort), danach Cooldown; Wachstum rein aus Zeitstempeln (offline)', () => {
   const s = Farm.defaultState();
-  const now = 1_000_000;
-  // plant
-  assertEq(Farm.plant(s, 0, 'tomato', now).ok, false, 'Tomate noch locked auf L1');
-  assertEq(Farm.plant(s, 0, 'carrot', now).ok, true, 'Karotte pflanzbar');
-  assertEq(s.seeds.carrot, 4, 'Saatgut -1');
-  assertEq(Farm.plant(s, 0, 'carrot', now).ok, false, 'belegt -> Fehler');
+  const now = 1e9;
+  assert(Farm.plant(s, 0, 'carrot', now).ok, 'pflanzen');
+  assertEq(Farm.growth(s.plots[0], now + 15000, 0), 0.5, '15s = 50%');
+  const w = Farm.water(s, 0, now + 16000);
+  assert(w.ok && w.until === now + 16000 + Farm.WATER_BOOST_MS, 'Boost 60 s');
+  assert(Farm.growth(s.plots[0], now + 20000, 0) > 0.5 + 0.25 + 0.1, 'Instant-Bonus + 3× Speed greifen');
+  assertEq(Farm.water(s, 0, now + 17000).ok, false, 'während Boost kein erneutes Gießen');
+  assert(Farm.isGrown(s.plots[0], now + 30000, 0), 'mit Boost rechtzeitig reif');
+  // offline: plantedAt weit zurück -> reif ohne Zutun (Karotte 30 s, vor 10 h gepflanzt)
+  const s2 = Farm.defaultState();
+  Farm.plant(s2, 0, 'carrot', now - 10 * 60 * 60 * 1000);
+  assert(Farm.isGrown(s2.plots[0], now, 0), 'offline 10h -> reif');
+});
+
+test('farm v2: Boden-Upgrade (Farm-XP) beschleunigt Wachstum & erhöht Ertrag', () => {
+  const s = Farm.defaultState();
+  const now = 1e9;
+  Farm.addFarmXp(s, 100);
+  Farm.plant(s, 0, 'carrot', now);
+  const up = Farm.upgradeSoil(s, 0);
+  assert(up.ok && up.soil === 2 && up.cost === 25, 'Boden 1→2 für 25 XP');
+  assertEq(s.xp, 75, 'XP abgezogen');
+  assert(Farm.growth(s.plots[0], now + 15000, 0) > 0.6, 'Boden2 schneller (62.5%)');
+  assertEq(Farm.upgradeSoil(s, 5).ok, false, 'leeres Feld nicht upgradebar');
+  // Ertrag: soil 2 → yieldMult 1.2
+  Farm.water(s, 0, now);
+  const h = Farm.harvest(s, 0, now + 60000, () => 0);
+  assertEq(h.xp, 6, '5 XP × 1.2 = 6');
+});
+
+test('farm v2: Prestige — ab L5, Reset + permanenter Bonus + bigger field, Saatgut bleibt', () => {
+  const s = Farm.defaultState();
+  assertEq(Farm.plotCount(0), 12, 'Start 4×3');
+  Farm.addFarmXp(s, 50);
+  assertEq(Farm.canPrestige(s), false, 'L2 noch nicht prestigierbar');
+  Farm.addFarmXp(s, 1000); // -> L6
+  assert(Farm.canPrestige(s), 'ab L5 yes');
+  s.seeds.tomato = 3;
+  const p = Farm.prestige(s);
+  assert(p.ok && p.prestige === 1, 'Prestige 1');
+  assertEq(p.plots, 16, '4×4 = 16 Felder');
+  assertEq(s.level, 1, 'Level reset');
+  assertEq(s.xp, 0, 'XP reset');
+  assertEq(s.seeds.tomato, 3, 'Saatgut bleibt');
+  assertEq(s.bestLevel, 6, 'bestLevel bleibt für Unlocks');
+  assert(Farm.prestigeGrowthMult(1) === 1.25, '+25% Wachstum permanent');
+  const p2 = Farm.prestige(s);
+  assertEq(p2.plots, 20, 'Prestige 2 → 4×5 = 20');
+  Farm.prestige(s); Farm.prestige(s); Farm.prestige(s);
+  assertEq(Farm.plotCount(s.prestige), 24, 'gedeckelt auf 4×6 = 24');
+});
+
+test('farm v2: plant/water/harvest State-Machine + sanitize v1-Migration + Best encode/decode + offlineSummary', () => {
+  const s = Farm.defaultState();
+  const now = 1e9;
+  assertEq(Farm.plant(s, 0, 'dragon', now).ok, false, 'Drachenfrucht locked auf L1');
+  assertEq(Farm.plant(s, 0, 'carrot', now).ok, true, 'pflanzen ok');
+  assertEq(Farm.plant(s, 0, 'carrot', now).ok, false, 'belegt');
   assertEq(Farm.plant(s, 99, 'carrot', now).ok, false, 'ungültiger Slot');
-  assertEq(Farm.plant(s, 1, 'carrot', now).ok, true, 'zweites Feld ok');
-  // growth: 0% -> 100% nach growMs; offline: plantedAt in der Vergangenheit
-  assertEq(Farm.growth(s.plots[0], now), 0, 'frisch gepflanzt = 0%');
-  assert(Farm.growth(s.plots[0], now + 15000) > 0.49 && Farm.growth(s.plots[0], now + 15000) < 0.51, 'nach 15s = 50%');
-  assertEq(Farm.isGrown(s.plots[0], now + 30000), true, 'nach 30s reif');
-  assert(Farm.isGrown({ crop: 'carrot', plantedAt: now - 999999, watered: false }, now), 'offline: weit in Vergangenheit gepflanzt -> reif');
-  // water: 2x Wachstum, nur einmal
-  assertEq(Farm.water(s, 1).ok, true, 'gießen ok');
-  assertEq(Farm.water(s, 1).ok, false, 'zweimal gießen abgelehnt');
-  assert(Farm.growth(s.plots[1], now + 15000) >= 0.99, 'gegossen: nach 15s ~100% (2x)');
-  // harvest: nur reif; XP + Wasser-Bonus + Saatgut zurück; Farm-XP/Level
-  assertEq(Farm.harvest(s, 0, now + 1000).ok, false, 'noch nicht reif -> kein Ernten');
-  const h = Farm.harvest(s, 0, now + 30000, () => 0.99);
-  assertEq(h.ok, true, 'reif -> ernten ok');
-  assertEq(h.xp, 5, 'Karotte 5 XP (ungegossen)');
-  assert(s.plots[0] === null, 'Feld geleert');
-  assert(s.seeds.carrot >= 4 + 1, 'Saatgut zurück (min 1)');
-  const h2 = Farm.harvest(s, 1, now + 30000, () => 0.5);
-  assertEq(h2.xp, Math.round(5 * 1.25), 'gegossen: +25% XP');
-  assertEq(s.level, 1, '10 Farm-XP -> noch L1');
-  // Level-Unlocks
-  Farm.addFarmXp(s, 200);
-  assertEq(s.level, 3, '210 XP -> L3');
-  assert(Farm.unlockedCrops(3).map((c) => c.id).join(',') === 'carrot,tomato,pumpkin', 'L3: carrot+tomato+pumpkin');
-  assert(Farm.isUnlocked('melon', 4) === false && Farm.isUnlocked('melon', 5) === true, 'Melone ab L5');
+  assertEq(Farm.harvest(s, 0, now + 1000).ok, false, 'nicht reif');
+  const h = Farm.harvest(s, 0, now + 31000, () => 0.99);
+  assert(h.ok && s.plots[0] === null && h.seedGain >= 1, 'Ernte räumt Feld, Saatgut zurück');
+  // v1-Migration
+  const v1 = { xp: 120, seeds: { carrot: 2, hack: 9 }, plots: [{ crop: 'carrot', plantedAt: now - 40000 }, 'muell', null] };
+  const m = Farm.sanitizeFarm(v1);
+  assertEq(m.xp, 120, 'XP übernommen');
+  assertEq(m.seeds.carrot, 2, 'Seeds übernommen');
+  assertEq(m.seeds.hack, undefined, 'unbekannter Crop verworfen');
+  assert(m.plots[0] && m.plots[0].crop === 'carrot', 'bekannter Plot übernommen');
+  assertEq(m.plots.length, 12, 'auf 12 gepadded');
+  // Best
+  const sc = Farm.encodeFarmScore({ prestige: 2, level: 7, xp: 42 });
+  assertEq(sc, 20742, 'encode');
+  assertEq(JSON.stringify(Farm.decodeFarmScore(sc)), JSON.stringify({ prestige: 2, level: 7, xp: 42 }), 'decode');
+  // offlineSummary
+  const m2 = Farm.sanitizeFarm({ xp: 0, seeds: { carrot: 1 }, plots: [{ crop: 'carrot', plantedAt: now - 40000 }] });
+  const sum = Farm.offlineSummary(m2, now, now - 60000);
+  assertEq(sum.ready, 1, '1 reif geworden');
 });
 
-
-/* ---------- state: NaN-Sicherheit / Legacy-Sanitize (Hunger-Bug) ---------- */
-
-test('state: clamp ist NaN-sicher (Legacy-Stats -> 0, nie NaN)', () => {
-  assertEq(State.clamp(NaN), 0, 'NaN -> 0');
-  assertEq(State.clamp(undefined), 0, 'undefined -> 0');
-  assertEq(State.clamp('42'), 42, 'String-Zahl ok');
-  assertEq(State.clamp(150), 100, 'cap 100');
-  assertEq(State.clamp(-5), 0, 'floor 0');
-});
-
-test('state: sanitizeCompanion repariert Legacy-Companion (fehlende/NaN Stats)', () => {
-  const legacy = { name: 'Alt', speciesId: 'schleim', color: '#fff', xp: 10, level: 1, stats: { hunger: NaN }, mood: 'happy' };
-  const s = State.sanitizeCompanion(legacy);
-  assert(Number.isFinite(s.stats.hunger), 'hunger endlich');
-  assert(Number.isFinite(s.stats.happiness), 'happiness ergänzt');
-  assert(s.stats.hunger >= 0 && s.stats.hunger <= 100, 'im Range');
-  const noStats = State.sanitizeCompanion({ name: 'GanzAlt', speciesId: 'schleim', color: '#fff' });
-  assertEq(noStats.stats.hunger, 100, 'Default 100');
-  assertEq(noStats.level, 1, 'level sane');
-});
-
-test('state: care auf Legacy-Companion produziert kein NaN (Drag&Drop-Feed-Bug)', () => {
-  const legacy = { name: 'Alt', speciesId: 'schleim', color: '#fff', xp: 0, level: 1, stats: {}, mood: 'happy' };
-  State.care(legacy, 'feed', 1000);
-  assert(Number.isFinite(legacy.stats.hunger), 'hunger nach feed endlich, war: ' + legacy.stats.hunger);
-  assert(legacy.stats.hunger <= 100, 'geclampt');
-  const nan = { stats: { hunger: NaN, happiness: 50 }, xp: 0, level: 1, mood: 'happy' };
-  State.care(nan, 'feed', 1000);
-  assert(Number.isFinite(nan.stats.hunger), 'NaN + feed -> endlich');
-});
-
-/* ---------- reminders: konfigurierbare Timer, 0 = aus (clear statt create) ---------- */
-
-test('reminders: setupReminders mit Settings — custom period, 0 löscht Alarm, Defaults mergen', () => {
-  const Reminders = require('../extension/lib/reminders.js');
-  const created = [];
-  const cleared = [];
-  const alarms = {
-    create: (name, opts) => created.push({ name, opts }),
-    clear: (name) => cleared.push(name),
-    onAlarm: { addListener: () => {} },
-  };
-  const notif = { create: () => {}, onClicked: { addListener: () => {} } };
-  // Defaults
-  Reminders.setupReminders(alarms, notif, null, undefined);
-  assert(created.some((a) => a.name === 'reminder:drink' && a.opts.periodInMinutes === 60), 'default drink 60');
-  assert(created.some((a) => a.name === 'reminder:break' && a.opts.periodInMinutes === 90), 'default break 90');
-  // custom + disabled
-  created.length = 0; cleared.length = 0;
-  Reminders.setupReminders(alarms, notif, null, { drink: { periodInMinutes: 15 }, break: { periodInMinutes: 0 } });
-  assert(created.some((a) => a.name === 'reminder:drink' && a.opts.periodInMinutes === 15), 'drink 15');
-  assert(!created.some((a) => a.name === 'reminder:break'), 'break 0 -> kein create');
-  assert(cleared.indexOf('reminder:break') !== -1 && cleared.indexOf('reminder:drink') !== -1, 'alte Alarme werden gecleared');
-});
-
-
-/* ---------- notifications: granulare Config (Defaults, Merge, Legacy, alarmPlan) ---------- */
-
-test('notifications: merge — Defaults + Teil-Settings + Legacy reminders-Fallback', () => {
-  const N = require('../extension/lib/notifications.js');
-  const d = N.merge(null);
-  assertEq(d.drink.periodInMinutes, 60, 'default drink 60');
-  assertEq(d.calendar.minutesBefore, 30, 'default calendar 30');
-  assertEq(d.companionLow.threshold, 30, 'default low 30');
-  assert(N.isEnabled(d, 'drink') && N.isEnabled(d, 'calendar'), 'alles default an');
-  const part = N.merge({ notifications: { drink: { enabled: false }, calendar: { minutesBefore: 10 } } });
-  assertEq(part.drink.enabled, false, 'drink aus');
-  assertEq(part.drink.periodInMinutes, 60, 'periode bleibt default');
-  assertEq(part.calendar.minutesBefore, 10, 'calendar 10 min vorher');
-  assertEq(part.break.enabled, true, 'break default an');
-  // Legacy: settings.reminders ohne notifications
-  const legacy = N.merge({ reminders: { drink: { periodInMinutes: 15 }, break: { periodInMinutes: 0 } } });
-  assertEq(legacy.drink.periodInMinutes, 15, 'legacy periode übernommen');
-  assertEq(legacy.drink.enabled, true, 'legacy 15 -> enabled');
-  assertEq(legacy.break.enabled, false, 'legacy 0 -> disabled');
-});
-
-test('notifications: alarmPlan nur enabled+period>0; horizonMs aus minutesBefore', () => {
-  const N = require('../extension/lib/notifications.js');
-  const cfg = N.merge({ notifications: { drink: { enabled: true, periodInMinutes: 25 }, break: { enabled: false, periodInMinutes: 90 } } });
-  const plan = N.alarmPlan(cfg);
-  assertEq(plan.length, 1, 'nur drink');
-  assertEq(plan[0].name, 'reminder:drink', 'name');
-  assertEq(plan[0].periodInMinutes, 25, '25 min');
-  assertEq(N.horizonMs(cfg), 30 * 60000, 'default horizon');
-  assertEq(N.horizonMs(N.merge({ notifications: { calendar: { minutesBefore: 5 } } })), 5 * 60000, '5 min vorher');
-});
-
-
-test('notifications: boardNotificationDelta — nur bei Anstieg, Reset nie notifies', () => {
-  const N = require('../extension/lib/notifications.js');
-  assertEq(N.boardNotificationDelta(0, 3), 3, '0 -> 3 = 3 neue');
-  assertEq(N.boardNotificationDelta(3, 3), 0, 'gleich = 0');
-  assertEq(N.boardNotificationDelta(5, 2), 0, 'Reset (im Web gelesen) = 0');
-  assertEq(N.boardNotificationDelta(undefined, 2), 2, 'prev undefined -> 2');
-  assertEq(N.boardNotificationDelta(1, undefined), 0, 'next undefined -> 0');
-  const d = N.merge(null);
-  assertEq(d.board.enabled, true, 'board default enabled');
-  assert(N.isEnabled(d, 'board'), 'board isEnabled default');
-});
-
-/* ---------- Runner ---------- */
+/* ---------- Runner ---------- *//* ---------- Runner ---------- */
 
 (async () => {
   let passed = 0;

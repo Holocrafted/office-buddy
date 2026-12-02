@@ -310,3 +310,8 @@ body > h2 { margin: 12px 0 4px; font-size: 12px; }
 .notif-row { display: flex; align-items: center; gap: 8px; margin: 6px 0; flex-wrap: wrap; }
 .notif-row input[type="checkbox"] { width: 22px; height: 22px; min-width: 22px; accent-color: var(--accent); }
 .notif-row label { font-size: 13px; min-width: 170px; cursor: pointer; }
+
+/* Farm v2: Tools, Boden-Pips, Prestige */
+.tool.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.soil-pips { position: absolute; bottom: 9px; left: 4px; font-size: 8px; letter-spacing: -2px; }
+#btn-prestige { border-color: #ffe066; color: #ffe066; }
