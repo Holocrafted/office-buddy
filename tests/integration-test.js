@@ -524,22 +524,27 @@ test('chat: send an offline friend → 409; online → SSE-Relay 1:1, serverseit
 });
 
 test('social: boardUnread im Sync-meta (Device) — Freund postet → 1; eigene Board lesen → 0; eigene Posts zählen nicht', async () => {
+  // frisches Device-Token für web holen (das alte wurde im Widerruf-Test revoked)
+  const pr = await web('/api/pairing/register', { method: 'POST' });
+  const polled = await anon('/api/pairing/poll?token=' + pr.json.token);
+  const freshToken = polled.json.deviceToken;
+  await web('/api/pairing/claim', { method: 'POST', body: { token: pr.json.token } });
   // admin postet auf web's Pinnwand
   let r = await admin('/api/social/board', { method: 'POST', body: { ownerId: socialUserId, body: 'Pinnwand-Test 🐾' } });
   assertEq(r.status, 200, 'post ok');
-  let s = await anon('/api/sync?since=0', { auth: deviceTokenValue });
+  let s = await anon('/api/sync?since=0', { auth: freshToken });
   assertEq(s.status, 200, 'sync ok');
   assert(s.json.meta && Number.isInteger(s.json.meta.boardUnread), 'meta.boardUnread vorhanden');
   assertEq(s.json.meta.boardUnread, 1, 'ein ungelesener Eintrag (vom Freund)');
   // eigene Posts zählen nicht
   r = await web('/api/social/board', { method: 'POST', body: { body: 'eigener Post' } });
   assertEq(r.status, 200, 'eigener post ok');
-  s = await anon('/api/sync?since=0', { auth: deviceTokenValue });
+  s = await anon('/api/sync?since=0', { auth: freshToken });
   assertEq(s.json.meta.boardUnread, 1, 'eigener Post zählt nicht');
   // web liest eigene Pinnwand (owner=me) → board_seen_at gesetzt
   r = await web('/api/social/board?owner=me');
   assertEq(r.status, 200, 'lesen ok');
-  s = await anon('/api/sync?since=0', { auth: deviceTokenValue });
+  s = await anon('/api/sync?since=0', { auth: freshToken });
   assertEq(s.json.meta.boardUnread, 0, 'nach Lesen 0');
 });
 
