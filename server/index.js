@@ -345,11 +345,23 @@ app.post('/api/sync', requireDeviceToken, wrap(async (req, res) => {
   res.json({ ok: true, updatedAt: now });
 }));
 
+// meta.boardUnread liegt bewusst AUSSERHALB der Whitelist (nur ein Zähler, keine Inhalte):
+// die Extension kann so „neue Pinnwand-Einträge" als Notification melden, ohne Daten zu sehen.
+async function boardUnreadFor(userId) {
+  const r = await db.query(
+    'SELECT COUNT(*)::int AS c FROM board_posts WHERE owner = $1 AND author <> $1 AND created_at > COALESCE((SELECT board_seen_at FROM users WHERE id = $1), 0)',
+    [userId]
+  );
+  return r.rows[0].c;
+}
+
 app.get('/api/sync', requireDeviceToken, wrap(async (req, res) => {
   const since = Number(req.query.since || 0);
-  const row = await db.query('SELECT data, updated_at FROM sync_state WHERE user_id = $1', [Number(req.device.userId)]);
-  if (row.rows.length === 0 || row.rows[0].updated_at <= since) return res.json({ ok: true, changed: false });
-  res.json({ ok: true, changed: true, updatedAt: row.rows[0].updated_at, data: JSON.parse(row.rows[0].data) });
+  const userId = Number(req.device.userId);
+  const row = await db.query('SELECT data, updated_at FROM sync_state WHERE user_id = $1', [userId]);
+  const meta = { boardUnread: await boardUnreadFor(userId) };
+  if (row.rows.length === 0 || row.rows[0].updated_at <= since) return res.json({ ok: true, changed: false, meta });
+  res.json({ ok: true, changed: true, updatedAt: row.rows[0].updated_at, data: JSON.parse(row.rows[0].data), meta });
 }));
 
 /* ---------- Spezies + Companion-Profil (Web-Setup, Session) ---------- */
@@ -708,6 +720,10 @@ app.get('/api/social/board', requireSession, wrap(async (req, res) => {
   const owner = ownerParam === 'me' ? me : Number(ownerParam);
   if (!Number.isInteger(owner)) return res.status(400).json({ ok: false, error: 'invalid owner' });
   if (owner !== me && !(await areFriends(me, owner))) return res.status(403).json({ ok: false, error: 'not friends' });
+  if (owner === me) {
+    // eigene Pinnwand gelesen -> boardUnread-Zähler zurücksetzen
+    await db.query('UPDATE users SET board_seen_at = $1 WHERE id = $2', [Date.now(), me]);
+  }
   const rows = await db.query(
     'SELECT p.id, p.author, p.body, p.created_at, u.local_username, u.display_name FROM board_posts p JOIN users u ON u.id = p.author WHERE p.owner = $1 ORDER BY p.created_at DESC LIMIT 100',
     [owner]

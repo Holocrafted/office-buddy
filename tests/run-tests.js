@@ -781,6 +781,19 @@ test('notifications: alarmPlan nur enabled+period>0; horizonMs aus minutesBefore
   assertEq(N.horizonMs(N.merge({ notifications: { calendar: { minutesBefore: 5 } } })), 5 * 60000, '5 min vorher');
 });
 
+
+test('notifications: boardNotificationDelta — nur bei Anstieg, Reset nie notifies', () => {
+  const N = require('../extension/lib/notifications.js');
+  assertEq(N.boardNotificationDelta(0, 3), 3, '0 -> 3 = 3 neue');
+  assertEq(N.boardNotificationDelta(3, 3), 0, 'gleich = 0');
+  assertEq(N.boardNotificationDelta(5, 2), 0, 'Reset (im Web gelesen) = 0');
+  assertEq(N.boardNotificationDelta(undefined, 2), 2, 'prev undefined -> 2');
+  assertEq(N.boardNotificationDelta(1, undefined), 0, 'next undefined -> 0');
+  const d = N.merge(null);
+  assertEq(d.board.enabled, true, 'board default enabled');
+  assert(N.isEnabled(d, 'board'), 'board isEnabled default');
+});
+
 /* ---------- Runner ---------- */
 
 (async () => {

@@ -15,6 +15,7 @@
     break: { on: document.getElementById('notif-break'), min: document.getElementById('notif-break-min') },
     calendar: { on: document.getElementById('notif-calendar'), min: document.getElementById('notif-cal-min') },
     companionLow: { on: document.getElementById('notif-low'), th: document.getElementById('notif-low-th') },
+    board: { on: document.getElementById('notif-board') },
   };
 
   OfficeBuddyStorage.get(OfficeBuddyStorage.KEYS.settings).then((settings) => {
@@ -33,6 +34,7 @@
     notifEls.calendar.min.value = (cfg.calendar.minutesBefore == null ? 30 : cfg.calendar.minutesBefore);
     notifEls.companionLow.on.checked = cfg.companionLow.enabled !== false;
     notifEls.companionLow.th.value = cfg.companionLow.threshold || 30;
+    notifEls.board.on.checked = cfg.board.enabled !== false;
   });
 
   document.getElementById('open-calendar').addEventListener('click', () => {
@@ -93,11 +95,12 @@
       break: Object.assign({}, D.break, { enabled: notifEls.break.on.checked, periodInMinutes: Math.max(5, Math.min(1440, Math.floor(Number(notifEls.break.min.value) || 90))) }),
       calendar: Object.assign({}, D.calendar, { enabled: notifEls.calendar.on.checked, minutesBefore: Math.max(0, Math.min(1440, Math.floor(Number(notifEls.calendar.min.value) || 30))) }),
       companionLow: Object.assign({}, D.companionLow, { enabled: notifEls.companionLow.on.checked, threshold: Math.max(5, Math.min(90, Math.floor(Number(notifEls.companionLow.th.value) || 30))) }),
+      board: Object.assign({}, D.board, { enabled: notifEls.board.on.checked }),
     };
     await OfficeBuddyStorage.set(OfficeBuddyStorage.KEYS.settings, settings);
     try { await OfficeBuddyApi.send({ type: 'settingsUpdated' }); } catch (e) { /* SW evtl. asleep — wird beim nächsten Start gelesen */ }
     msg.textContent = '✓ gespeichert' + (serverUrl ? ': ' + serverUrl : '') + (icsUrl ? ' · ICS: ' + icsUrl : '') +
       ' · Timer: Trinken ' + drinkMin + ' min, Pause ' + breakMin + ' min' +
-      ' · Benachrichtigungen: ' + ['drink', 'break', 'calendar', 'companionLow'].filter((t) => settings.notifications[t].enabled).join(', ');
+      ' · Benachrichtigungen: ' + ['drink', 'break', 'calendar', 'companionLow', 'board'].filter((t) => settings.notifications[t].enabled).join(', ');
   });
 })();

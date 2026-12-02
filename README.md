@@ -33,6 +33,9 @@ Alle Benachrichtigungen laufen über `chrome.alarms` → `chrome.notifications` 
 - 🌙 **Pause** (an/aus + Intervall, Default 90)
 - 📅 **Kalender-Termine** (an/aus + „Min vorher“, Default 30; einmalig pro Termin)
 - 🥕 **Companion-Stat niedrig** (an/aus + Schwelle /100, Default 30; meldet sich einmalig pro Stat, Reset wenn wieder über Schwelle)
+- 📌 **Pinnwand** (an/aus): Zähler `meta.boardUnread` im Sync (außerhalb der Whitelist — nur Anzahl, keine Inhalte); Notification bei Anstieg, Reset beim Lesen der eigenen Pinnwand (`board_seen_at`)
+
+**Web-Benachrichtigungen** (auf `/social`, Notification-API + localStorage-Prefs): 💬 neue E2E-Chat-Nachricht (Badge am Freund + Notification **ohne Inhalt** — E2E) und 📌 neue Pinnwand-Einträge (Badge + Notification mit Snippet), jeweils nur bei Tab im Hintergrund.
 
 ## Minigames (Extension)
 

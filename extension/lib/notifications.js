@@ -16,6 +16,7 @@
     break: { enabled: true, periodInMinutes: 90, title: 'Bildschirmpause!', message: 'Kurz aufstehen, durchatmen, Augen entspannen.' },
     calendar: { enabled: true, minutesBefore: 30 },
     companionLow: { enabled: true, threshold: 30 },
+    board: { enabled: true }, // neue Pinnwand-Einträge (Zähler via Sync-meta, keine Inhalte)
   };
 
   const TYPES = Object.keys(DEFAULTS);
@@ -68,5 +69,13 @@
     return m * 60 * 1000;
   }
 
-  return { DEFAULTS, TYPES, merge, isEnabled, alarmPlan, horizonMs };
+  // Pinnwand-Zähler: Notification nur bei Anstieg (prev -> next); Reset (next < prev,
+  // z. B. im Web gelesen) nie benachrichtigen. Rückgabe: Anzahl neuer Einträge oder 0.
+  function boardNotificationDelta(prev, next) {
+    const p = Number.isFinite(Number(prev)) ? Number(prev) : 0;
+    const n = Number.isFinite(Number(next)) ? Math.max(0, Math.floor(Number(next))) : 0;
+    return n > p ? n - p : 0;
+  }
+
+  return { DEFAULTS, TYPES, merge, isEnabled, alarmPlan, horizonMs, boardNotificationDelta };
 });

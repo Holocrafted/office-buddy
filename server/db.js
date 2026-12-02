@@ -36,6 +36,7 @@ const SCHEMA = `
   );
   -- Admin-Panel (v0.4.0): Admin-Flag, Einstellungen (Key/Value) + Einladungen
   ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE users ADD COLUMN IF NOT EXISTS board_seen_at BIGINT; -- wann die eigene Pinnwand zuletzt gelesen wurde (für boardUnread-Zähler)
   CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL,

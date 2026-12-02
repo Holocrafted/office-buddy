@@ -523,6 +523,26 @@ test('chat: send an offline friend → 409; online → SSE-Relay 1:1, serverseit
   }
 });
 
+test('social: boardUnread im Sync-meta (Device) — Freund postet → 1; eigene Board lesen → 0; eigene Posts zählen nicht', async () => {
+  // admin postet auf web's Pinnwand
+  let r = await admin('/api/social/board', { method: 'POST', body: { ownerId: socialUserId, body: 'Pinnwand-Test 🐾' } });
+  assertEq(r.status, 200, 'post ok');
+  let s = await anon('/api/sync?since=0', { auth: deviceTokenValue });
+  assertEq(s.status, 200, 'sync ok');
+  assert(s.json.meta && Number.isInteger(s.json.meta.boardUnread), 'meta.boardUnread vorhanden');
+  assertEq(s.json.meta.boardUnread, 1, 'ein ungelesener Eintrag (vom Freund)');
+  // eigene Posts zählen nicht
+  r = await web('/api/social/board', { method: 'POST', body: { body: 'eigener Post' } });
+  assertEq(r.status, 200, 'eigener post ok');
+  s = await anon('/api/sync?since=0', { auth: deviceTokenValue });
+  assertEq(s.json.meta.boardUnread, 1, 'eigener Post zählt nicht');
+  // web liest eigene Pinnwand (owner=me) → board_seen_at gesetzt
+  r = await web('/api/social/board?owner=me');
+  assertEq(r.status, 200, 'lesen ok');
+  s = await anon('/api/sync?since=0', { auth: deviceTokenValue });
+  assertEq(s.json.meta.boardUnread, 0, 'nach Lesen 0');
+});
+
 test('social: leaderboard global + friends scope + limit', async () => {
   let r = await web('/api/social/leaderboard?scope=global');
   assertEq(r.status, 200, 'global 200');
