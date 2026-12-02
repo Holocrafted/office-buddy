@@ -1,65 +1,119 @@
-/* battle.js — Wave-Battle "Companion VS Tickets & Staub": Companion (links, Sprite) saugt
- * automatisch die næchste Bedrohung; Spieler klickt Gegner (Vakuum-Flächenschaden) und
- * platziert 🧹-Türme auf freien Slots (Punkte pro Kill). Office-Gegner: 📄 🌫️ 📋(Boss).
- * XP + Best ueber gameResult-Hub. */
+/* battle.js — Wave-Battle v2: 3 Office-Maps (deterministisch), Wellen spawnen von selbst,
+ * Gegner 🌫️/📄-Gruppen/📅-Meeting-Boss, Companion saugt auto, Spieler-Vakuum per Tap,
+ * 3 Turmtypen (🧹/🖨️/🗑️) mit ⚡-Kosten und Upgrade bis L3. Best pro Map + XP via gameResult. */
 (function () {
   'use strict';
 
-  /* global OfficeBuddyApi, OfficeBuddyBattle, OfficeBuddyRender, chrome */
+  /* global OfficeBuddyApi, OfficeBuddyStorage, OfficeBuddyBattle, OfficeBuddyRender */
 
+  const B = OfficeBuddyBattle;
   const canvas = document.getElementById('game');
   const ctx = canvas.getContext('2d');
-  const W = canvas.width, H = canvas.height;
-  const GROUND = H - 30;
-  const COMP_X = 30;
-  const COMP_SIZE = 56;
-  const SLOT_X = [130, 210, 290, 170, 250, 330];
-  const SLOT_Y = [GROUND - 90, GROUND - 40, GROUND - 90, GROUND - 140, GROUND - 140, GROUND - 40];
+  const W = B.FIELD_W, H = B.FIELD_H;
+  const GROUND = B.GROUND;
 
   let companion = null;
   let sprite = null;
-  let running = false, dead = false;
-  let wave = 0, kills = 0, points = OfficeBuddyBattle.START_POINTS;
-  let hp = OfficeBuddyBattle.COMPANION_HP;
+  let mapDef = null;
+  let slots = [];
+  let running = false;
+  let dead = false;
+  let wave = 0;
+  let hp = 3;
+  let energy = 0;
+  let kills = 0;
   let enemies = [];
-  let turrets = new Array(OfficeBuddyBattle.TURRET_SLOTS).fill(false);
-  let lastVacuumAt = 0, lastAutoAt = 0, lastTurretAt = new Array(OfficeBuddyBattle.TURRET_SLOTS).fill(0);
-  let beam = null; // {x1,y1,x2,y2,until}
-  let vacuumFx = null; // {x,y,until}
   let spawnQueue = [];
+  let towers = [];            // pro Slot: { type, level, lastAt } | null
+  let selectedTower = 'vacuum';
+  let lastVacAt = 0;
+  let beam = null;
+  let vacuumFx = null;
+  let waveBannerUntil = 0;
   let frame = 0;
+  let best = 0;
+  let raf = 0;
+
+  const THEMES = { 1: ['#1c2233', '#262a3a'], 2: ['#232031', '#33294a'], 3: ['#2a1f1f', '#4a3030'] };
 
   function makeSprite() {
     const off = document.createElement('canvas');
     off.width = off.height = 64;
-    OfficeBuddyRender.drawCompanion(off, {
-      speciesId: companion.speciesId, color: companion.color, mood: companion.mood || 'happy', frame: 0,
-    });
+    const c = companion || { speciesId: 'schleim', color: '#5fd35f', mood: 'happy' };
+    OfficeBuddyRender.drawCompanion(off, { speciesId: c.speciesId, color: c.color, mood: c.mood || 'happy', frame: 0 });
     return off;
   }
 
-  function startWave() {
-    wave++;
-    spawnQueue = OfficeBuddyBattle.enemiesForWave(wave, Math.random).map((e, i) => ({
-      e, at: performance.now() + i * 700,
-    }));
-    document.getElementById('start').textContent = '▶ Welle ' + (wave + 1) + ' starten';
+  /* ---------- Kartenwahl ---------- */
+
+  async function renderMapSelect() {
+    const games = (await OfficeBuddyStorage.get(OfficeBuddyStorage.KEYS.games)) || {};
+    const list = document.getElementById('map-list');
+    list.innerHTML = '';
+    for (const def of B.MAPS) {
+      const bestM = B.bestForMap(games, def.id);
+      const card = document.createElement('div');
+      card.className = 'game-card';
+      card.innerHTML =
+        '<div class="game-icon">' + (def.id === 1 ? '🛋️' : def.id === 2 ? '🏢' : '👔') + '</div>' +
+        '<div class="game-name">Karte ' + def.id + ' — ' + def.name + '</div>' +
+        '<div class="game-desc">' + '⭐'.repeat(def.stars) + '<br>' + def.waves + ' Wellen · ' + def.companionHp + ' ❤️<br>🌫️ 📄 📅</div>' +
+        '<div class="game-best">' + (bestM > 0 ? '🏆 Best: ' + bestM : 'noch nicht gespielt') + '</div>';
+      const btn = document.createElement('button');
+      btn.className = 'block';
+      btn.textContent = '▶ Karte ' + def.id;
+      btn.addEventListener('click', () => startMap(def));
+      card.appendChild(btn);
+      list.appendChild(card);
+    }
   }
 
-  function reset() {
-    wave = 0; kills = 0; points = OfficeBuddyBattle.START_POINTS;
-    hp = OfficeBuddyBattle.COMPANION_HP;
-    enemies = []; turrets = new Array(OfficeBuddyBattle.TURRET_SLOTS).fill(false);
-    spawnQueue = []; beam = null; vacuumFx = null;
-    dead = false; running = true;
-    document.getElementById('gameover').style.display = 'none';
+  function renderTowerBar() {
+    const bar = document.getElementById('tower-bar');
+    bar.innerHTML = '';
+    for (const key of B.TOWER_ORDER) {
+      const t = B.TOWERS[key];
+      const b = document.createElement('button');
+      b.className = 'secondary' + (selectedTower === key ? ' selected' : '');
+      b.style.cssText = 'min-height:44px;padding:4px 10px;font-size:13px;border-color:' + (selectedTower === key ? 'var(--accent)' : '') ;
+      b.textContent = t.icon + ' ' + t.name + ' · ' + t.cost + '⚡';
+      b.title = 'Reichweite ' + t.range + ' · Schaden ' + t.dmg + (t.slow ? ' · verlangsamt' : '') + ' · max L' + t.maxLevel;
+      b.addEventListener('click', () => { selectedTower = selectedTower === key ? null : key; renderTowerBar(); });
+      bar.appendChild(b);
+    }
+  }
+
+  /* ---------- Spiel ---------- */
+
+  function startMap(def) {
+    mapDef = def;
+    slots = B.slotsFor(def);
+    towers = new Array(slots.length).fill(null);
+    wave = 0; hp = def.companionHp; energy = def.startEnergy; kills = 0;
+    enemies = []; spawnQueue = [];
+    dead = false;
+    running = true; // WICHTIG: ohne das startet die alte Version nie (Bug)
+    OfficeBuddyStorage.get(OfficeBuddyStorage.KEYS.games).then((games) => { best = B.bestForMap(games, def.id); });
+    document.getElementById('map-select').style.display = 'none';
+    document.getElementById('game-view').style.display = '';
+    document.getElementById('overlay').style.display = 'none';
     document.getElementById('msg').textContent = '';
-    startWave();
+    renderTowerBar();
+    nextWave();
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(loop);
+  }
+
+  function nextWave() {
+    wave++;
+    const list = B.waveFor(mapDef, wave);
+    spawnQueue = list.map((e, i) => ({ e, at: performance.now() + 800 + i * 600 }));
+    waveBannerUntil = performance.now() + 1500;
   }
 
   function slotAt(x, y) {
-    for (let i = 0; i < OfficeBuddyBattle.TURRET_SLOTS; i++) {
-      if (Math.abs(x - SLOT_X[i]) < 26 && Math.abs(y - SLOT_Y[i]) < 26) return i;
+    for (let i = 0; i < slots.length; i++) {
+      if (Math.hypot(x - slots[i].x, y - slots[i].y) < 30) return i;
     }
     return -1;
   }
@@ -69,153 +123,160 @@
     const r = canvas.getBoundingClientRect();
     const x = ((ev.clientX - r.left) / r.width) * W;
     const y = ((ev.clientY - r.top) / r.height) * H;
-    // Turm-Slot?
     const slot = slotAt(x, y);
     if (slot >= 0) {
-      const chk = OfficeBuddyBattle.canPlaceTurret(turrets, slot, points);
-      if (chk.ok) {
-        turrets[slot] = true;
-        points -= OfficeBuddyBattle.TURRET_COST;
-      } else {
-        flash('Kein Turm: ' + chk.reason);
+      if (towers[slot]) {
+        // Turm upgraden
+        const t = towers[slot];
+        const cost = B.upgradeCost(t.type, t.level);
+        if (cost !== null && energy >= cost) {
+          towers[slot].level++;
+          energy -= cost;
+        }
+      } else if (selectedTower) {
+        const chk = B.canPlace(slots, towers, slot, selectedTower, energy);
+        if (chk.ok) {
+          towers[slot] = { type: selectedTower, level: 1, lastAt: 0 };
+          energy -= chk.cost;
+        }
       }
       return;
     }
-    // Vakuum auf Gegner
+    // Vakuumstoß an dieser Stelle
     const now = performance.now();
-    const v = OfficeBuddyBattle.vacuumHit(enemies, x, y, now, lastVacuumAt);
-    if (!v.ok) { flash('Saugen: ' + Math.max(0, Math.ceil((v.retryAt - now) / 100)) / 10 + 's'); return; }
-    lastVacuumAt = now;
+    if (now - lastVacAt < B.VACUUM_COOLDOWN) return;
+    lastVacAt = now;
     vacuumFx = { x, y, until: now + 250 };
-    for (const e of v.hit) {
-      e.hp -= v.dmg;
-      if (e.hp <= 0) kill(e);
+    for (const e of enemies.slice()) {
+      const dx = (e.x + e.size / 2) - x, dy = (e.y || GROUND - 20) - y;
+      if (dx * dx + dy * dy <= B.VACUUM_RADIUS * B.VACUUM_RADIUS) {
+        e.hp -= B.VACUUM_DMG;
+        if (e.hp <= 0) kill(e);
+      }
     }
   });
 
   function kill(e) {
+    const i = enemies.indexOf(e);
+    if (i !== -1) enemies.splice(i, 1);
     kills++;
-    points += OfficeBuddyBattle.KILL_POINTS;
-    enemies = enemies.filter((x) => x !== e);
+    energy += e.energy || 1;
   }
-
-  let hudMsg = '', hudUntil = 0;
-  function flash(t) { hudMsg = t; hudUntil = performance.now() + 1500; }
 
   function step(now) {
     frame++;
-    // Spawn
     for (const s of spawnQueue) {
-      if (now >= s.at) {
-        enemies.push(Object.assign({}, s.e, { x: W + 20, y: GROUND - 20 }));
-      }
+      if (now >= s.at) enemies.push(Object.assign({}, s.e, { x: W + 30 + s.e.dx, y: GROUND - 18, maxHp: s.e.hp }));
     }
     spawnQueue = spawnQueue.filter((s) => now < s.at);
-    // Gegner bewegen
     for (const e of enemies) e.x -= e.speed;
-    // Companion saugt selbst (nächster in Reichweite)
-    if (now - lastAutoAt >= OfficeBuddyBattle.AUTO_DPS_INTERVAL) {
-      lastAutoAt = now;
+    // Companion auto-saugt
+    if (!step.lastComp || now - step.lastComp >= B.COMP_INTERVAL) {
+      step.lastComp = now;
       let nearest = null, nd = 1e9;
-      for (const e of enemies) {
-        const d = e.x - COMP_X;
-        if (d >= 0 && d < OfficeBuddyBattle.AUTO_RANGE && d < nd) { nd = d; nearest = e; }
-      }
+      for (const e of enemies) { const d = e.x - B.COMP_X; if (d >= 0 && d < B.COMP_RANGE && d < nd) { nd = d; nearest = e; } }
       if (nearest) {
-        nearest.hp -= OfficeBuddyBattle.AUTO_DMG;
-        beam = { x1: COMP_X + COMP_SIZE, y1: GROUND - 40, x2: nearest.x, y2: nearest.y, until: now + 120 };
+        nearest.hp -= B.COMP_DMG;
+        beam = { x1: B.COMP_X + B.COMP_SIZE, y1: GROUND - 40, x2: nearest.x, y2: nearest.y, until: now + 120 };
         if (nearest.hp <= 0) kill(nearest);
       }
     }
-    // Türme
-    for (let i = 0; i < turrets.length; i++) {
-      if (!turrets[i]) continue;
-      if (now - lastTurretAt[i] < OfficeBuddyBattle.TURRET_DPS_INTERVAL) continue;
+    // Türme feuern
+    for (let i = 0; i < towers.length; i++) {
+      const t = towers[i];
+      if (!t) continue;
+      const st = B.towerStats(t.type, t.level);
+      if (now - (t.lastAt || 0) < st.interval) continue;
       let nearest = null, nd = 1e9;
-      for (const e of enemies) {
-        const d = e.x - SLOT_X[i];
-        if (d >= 0 && d < nd) { nd = d; nearest = e; }
-      }
+      for (const e of enemies) { const d = e.x - slots[i].x; if (d >= -20 && d < st.range && d < nd) { nd = d; nearest = e; } }
       if (nearest) {
-        lastTurretAt[i] = now;
-        nearest.hp -= OfficeBuddyBattle.TURRET_DMG;
-        beam = { x1: SLOT_X[i], y1: SLOT_Y[i], x2: nearest.x, y2: nearest.y, until: now + 100 };
+        t.lastAt = now;
+        nearest.hp -= st.dmg;
+        if (st.slow) nearest.slowUntil = now + 1500;
+        beam = { x1: slots[i].x, y1: slots[i].y, x2: nearest.x, y2: nearest.y, until: now + 100 };
         if (nearest.hp <= 0) kill(nearest);
       }
     }
     // Gegner erreichen den Companion
-    for (const e of enemies) {
-      if (e.x <= COMP_X + COMP_SIZE - 6) {
-        enemies = enemies.filter((x) => x !== e);
+    for (const e of enemies.slice()) {
+      if (e.x <= B.COMP_X + B.COMP_SIZE - 6) {
+        enemies.splice(enemies.indexOf(e), 1);
         hp -= 1;
-        flash('Aua! Ein ' + e.icon + ' ist durchgekommen');
-        if (hp <= 0) return gameOver();
+        if (hp <= 0) return gameOver(false);
       }
     }
-    // Welle geschafft?
-    if (enemies.length === 0 && spawnQueue.length === 0 && running && !dead) {
-      running = false;
-      setTimeout(() => { if (!dead) { running = true; startWave(); } }, 1200);
-      flash('Welle ' + wave + ' geschafft! +' + OfficeBuddyBattle.waveXp(wave, 0) + ' XP läuft…');
+    // Welle geschafft → Bonus + nächste Welle automatisch
+    if (enemies.length === 0 && spawnQueue.length === 0 && wave < mapDef.waves) {
+      energy += 2 + wave;
+      setTimeout(() => { if (!dead && running) nextWave(); }, 1000);
+      waveBannerUntil = performance.now() + 1000;
+      // verhindert Doppel-Trigger im selben Frame-Cluster
+      spawnQueue = [{ e: null, at: Infinity }];
+    } else if (enemies.length === 0 && spawnQueue.length === 0 && wave >= mapDef.waves && !dead) {
+      return gameOver(true);
     }
   }
 
   function draw(now) {
     ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = '#1c2233';
+    const theme = THEMES[mapDef ? mapDef.id : 1] || THEMES[1];
+    ctx.fillStyle = theme[0];
     ctx.fillRect(0, 0, W, H);
-    // Büro-Boden
-    ctx.fillStyle = '#262a3a';
+    ctx.fillStyle = theme[1];
     ctx.fillRect(0, GROUND, W, H - GROUND);
     ctx.fillStyle = '#7fc96b';
     ctx.fillRect(0, GROUND, W, 3);
-    // Turm-Slots
-    for (let i = 0; i < OfficeBuddyBattle.TURRET_SLOTS; i++) {
-      ctx.strokeStyle = turrets[i] ? '#7fc96b' : '#3a4260';
+    // Slots
+    for (let i = 0; i < slots.length; i++) {
+      ctx.strokeStyle = towers[i] ? '#7fc96b' : '#3a4260';
       ctx.setLineDash([4, 4]);
-      ctx.strokeRect(SLOT_X[i] - 18, SLOT_Y[i] - 18, 36, 36);
+      ctx.strokeRect(slots[i].x - 20, slots[i].y - 20, 40, 40);
       ctx.setLineDash([]);
-      if (turrets[i]) {
-        ctx.font = '22px sans-serif';
-        ctx.fillText('🧹', SLOT_X[i] - 11, SLOT_Y[i] + 8);
+      if (towers[i]) {
+        const t = towers[i];
+        ctx.font = '24px sans-serif';
+        ctx.fillText(B.TOWERS[t.type].icon, slots[i].x - 12, slots[i].y + 8);
+        // Level-Pips
+        ctx.fillStyle = '#ffe066';
+        for (let l = 0; l < t.level; l++) ctx.fillRect(slots[i].x - 12 + l * 8, slots[i].y + 16, 6, 4);
       }
     }
     // Companion
     const bob = Math.round(Math.sin(frame / 6) * 2);
-    if (sprite) ctx.drawImage(sprite, COMP_X, GROUND - COMP_SIZE + bob, COMP_SIZE, COMP_SIZE);
-    // Strahl (Saugen)
+    if (sprite) ctx.drawImage(sprite, B.COMP_X, GROUND - B.COMP_SIZE + bob, B.COMP_SIZE, B.COMP_SIZE);
+    // Strahl
     if (beam && now < beam.until) {
       ctx.strokeStyle = '#4fc3f7';
       ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(beam.x1, beam.y1);
-      ctx.lineTo(beam.x2, beam.y2);
-      ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(beam.x1, beam.y1); ctx.lineTo(beam.x2, beam.y2); ctx.stroke();
       ctx.lineWidth = 1;
     }
     // Gegner
     for (const e of enemies) {
       ctx.font = e.size + 'px sans-serif';
       ctx.fillText(e.icon, e.x, e.y + e.size / 2);
-      // HP-Balken
       ctx.fillStyle = '#10131c';
       ctx.fillRect(e.x, e.y - 8, e.size, 4);
       ctx.fillStyle = e.hp < e.maxHp ? '#ff5f7a' : '#7fc96b';
       ctx.fillRect(e.x, e.y - 8, e.size * Math.max(0, e.hp / e.maxHp), 4);
     }
-    // Vakuum-FX
     if (vacuumFx && now < vacuumFx.until) {
       ctx.font = '30px sans-serif';
       ctx.fillText('🌀', vacuumFx.x - 15, vacuumFx.y + 10);
     }
+    // Wave-Banner
+    if (now < waveBannerUntil && wave > 0) {
+      ctx.fillStyle = '#ffe066';
+      ctx.font = 'bold 16px monospace';
+      ctx.fillText('WELLE ' + wave + '/' + mapDef.waves, W / 2 - 50, 30);
+    }
     // HUD
-    const hearts = '❤️'.repeat(Math.max(0, hp)) + '🖤'.repeat(Math.max(0, OfficeBuddyBattle.COMPANION_HP - hp));
+    const hearts = '❤️'.repeat(Math.max(0, hp)) + '🖤'.repeat(Math.max(0, (mapDef ? mapDef.companionHp : 3) - hp));
     document.getElementById('hud').textContent =
-      'Welle ' + Math.max(1, wave) + ' · ' + hearts + ' · 🧹-Punkte: ' + points + ' · Kills: ' + kills +
-      (hudMsg && now < hudUntil ? ' · ' + hudMsg : '');
+      'Karte ' + (mapDef ? mapDef.id : '?') + ' ' + (mapDef ? mapDef.name : '') + ' · Welle ' + Math.max(1, wave) + '/' + (mapDef ? mapDef.waves : '?') +
+      ' · ' + hearts + ' · ⚡' + energy + ' · Kills ' + kills + (best > 0 ? ' · 🏆 Best ' + best : '');
   }
 
-  let raf = 0;
   function loop() {
     const now = performance.now();
     if (running && !dead) step(now);
@@ -223,40 +284,56 @@
     if (!dead) raf = requestAnimationFrame(loop);
   }
 
-  async function gameOver() {
+  async function gameOver(cleared) {
     dead = true;
     running = false;
-    const xp = OfficeBuddyBattle.waveXp(wave, kills);
-    const score = wave * 100 + kills;
-    document.getElementById('go-text').textContent =
-      'Game Over in Welle ' + wave + '! Kills: ' + kills + ' · +' + xp + ' XP';
-    document.getElementById('gameover').style.display = '';
+    draw(performance.now());
+    const s = B.scoreFor(mapDef, { wave, kills, cleared });
+    const overlay = document.getElementById('overlay');
+    const text = document.getElementById('overlay-text');
+    const btns = document.getElementById('overlay-buttons');
+    btns.innerHTML = '';
+    overlay.style.display = '';
+    const isNewBest = s.score > best;
+    text.textContent = cleared
+      ? '🏆 Karte ' + mapDef.id + ' geschafft! Welle ' + wave + '/' + mapDef.waves + ' · ' + kills + ' Kills · Score ' + s.score + ' (+' + s.xp + ' XP)' + (isNewBest ? ' — neuer Best! 🏆' : ' · Best ' + best)
+      : '💥 Game Over in Welle ' + wave + '/' + mapDef.waves + ' · Score ' + s.score + (isNewBest ? ' — neuer Best! 🏆' : ' · Best ' + best);
     try {
-      const res = await OfficeBuddyApi.gameResult('battle', xp, score);
-      if (res && res.ok) document.getElementById('msg').textContent = 'Best: Welle ' + Math.floor(res.best / 100);
+      const res = await OfficeBuddyApi.gameResult('battle', s.xp, s.score, { level: mapDef.id, score: s.score });
+      if (res && res.ok) document.getElementById('msg').textContent = 'Best gesamt: ' + res.best;
     } catch (e) {
       document.getElementById('msg').textContent = 'XP konnte nicht gesendet werden: ' + e.message;
     }
+    const mkBtn = (label, fn, secondary) => {
+      const b = document.createElement('button');
+      b.textContent = label;
+      if (secondary) b.className = 'secondary';
+      b.addEventListener('click', fn);
+      btns.appendChild(b);
+    };
+    mkBtn('↻ Nochmal', () => startMap(mapDef));
+    if (cleared) {
+      const next = B.MAPS.find((m) => m.id === mapDef.id + 1);
+      if (next) mkBtn('▶ Karte ' + next.id, () => startMap(next));
+    }
+    mkBtn('← Kartenwahl', () => { document.getElementById('game-view').style.display = 'none'; document.getElementById('map-select').style.display = ''; renderMapSelect(); }, true);
   }
 
-  document.getElementById('start').addEventListener('click', () => { if (!running && !dead) { cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); startWave(); } });
-  document.getElementById('retry').addEventListener('click', () => { reset(); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); });
-  document.getElementById('back').addEventListener('click', () => {
-    location.href = 'games.html';
+  document.getElementById('back').addEventListener('click', () => { location.href = 'games.html'; });
+  document.getElementById('btn-maps').addEventListener('click', () => {
+    running = false; dead = true;
+    document.getElementById('game-view').style.display = 'none';
+    document.getElementById('map-select').style.display = '';
+    renderMapSelect();
   });
+  document.getElementById('btn-abort').addEventListener('click', () => { if (!dead) gameOver(false); });
 
   (async () => {
     try {
       const res = await OfficeBuddyApi.getState();
-      if (res && res.companion) { companion = res.companion; sprite = makeSprite(); }
-    } catch (e) { /* Fallback-Sprite unten */ }
-    if (!sprite) {
-      const off = document.createElement('canvas');
-      off.width = off.height = 64;
-      OfficeBuddyRender.drawCompanion(off, { speciesId: 'schleim', color: '#5fd35f', mood: 'happy', frame: 0 });
-      sprite = off;
-    }
-    draw(performance.now());
-    raf = requestAnimationFrame(loop);
+      if (res && res.companion) companion = res.companion;
+    } catch (e) { /* Fallback-Sprite */ }
+    sprite = makeSprite();
+    await renderMapSelect();
   })();
 })();
