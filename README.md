@@ -25,6 +25,15 @@ Nach dem Login (`/` bzw. SSO via Authentik) zeigt die Webseite ein Dashboard im 
 - „Gerät verbinden“: `POST /api/pairing/register` → Tab `/extension/verbinden?t=…` claimt den Token mit der Session; die Extension pollt `GET /api/pairing/poll`
 - Extension-Optionen (`ui/options.html`): `serverUrl` setzen — erst dann öffnet die Extension beim Installieren automatisch das Pairing-Tab
 
+## Benachrichtigungen (Extension)
+
+Alle Benachrichtigungen laufen über `chrome.alarms` → `chrome.notifications` im Background; Klick auf eine Benachrichtigung öffnet immer das Popup. In den Optionen unter **🔔 Benachrichtigungen** ist jeder Typ einzeln an/aus schaltbar und parametrierbar (`settings.notifications`, gemerged in `lib/notifications.js`; Legacy `settings.reminders` wird migriert):
+
+- 💧 **Trinken** (an/aus + Intervall in Min, Default 60)
+- 🌙 **Pause** (an/aus + Intervall, Default 90)
+- 📅 **Kalender-Termine** (an/aus + „Min vorher“, Default 30; einmalig pro Termin)
+- 🥕 **Companion-Stat niedrig** (an/aus + Schwelle /100, Default 30; meldet sich einmalig pro Stat, Reset wenn wieder über Schwelle)
+
 ## Minigames (Extension)
 
 Über „🎮 Minigames“ im Popup kommt man zum Hub (`ui/games.html`) mit Best-Scores. Vier Spiele, jeweils mit Companion-Sprite (als Spielfigur bzw. Decal) und XP über den `gameResult`-Hub im Background (+10 % wenn der Companion `happy` ist, Best-Score lokal in `games`):

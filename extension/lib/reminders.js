@@ -19,25 +19,23 @@
     for (const name of Object.keys(cfg)) {
       const c = cfg[name];
       const alarmName = 'reminder:' + name;
-      // deaktiviert (0) oder geändert: alten Alarm erst löschen, damit nichts Stale übrig bleibt
+      // deaktiviert (enabled=false oder period 0) oder geändert: alten Alarm erst löschen
       if (typeof alarmsApi.clear === 'function') alarmsApi.clear(alarmName);
-      if (typeof c.periodInMinutes === 'number' && c.periodInMinutes > 0) {
+      if (c.enabled !== false && typeof c.periodInMinutes === 'number' && c.periodInMinutes > 0) {
         alarmsApi.create(alarmName, { periodInMinutes: c.periodInMinutes });
       }
     }
     alarmsApi.onAlarm.addListener((alarm) => {
       const name = String(alarm.name || '').replace(/^reminder:/, '');
       const c = cfg[name];
-      if (!c) return;
+      if (!c || c.enabled === false) return;
       notificationsApi.create('reminder-' + name + '-' + Date.now(), {
         type: 'basic',
         iconUrl: 'ui/icon.png',
         title: c.title || name,
         message: c.message || '',
       });
-      notificationsApi.onClicked.addListener(function onClick(notificationId) {
-        if (actionApi && typeof actionApi.openPopup === 'function') actionApi.openPopup();
-      });
+      // Klick aufs Popup öffnen: einmalig global in background.js (nicht pro setup erneut)
     });
   }
 

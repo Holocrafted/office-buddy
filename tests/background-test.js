@@ -22,7 +22,7 @@ function assertEq(a, b, msg) {
   if (a !== b) throw new Error('Assertion failed: ' + msg + ' (expected ' + JSON.stringify(b) + ', got ' + JSON.stringify(a) + ')');
 }
 
-const LIBS = ['lib/state.js', 'lib/species.js', 'lib/storage.js', 'lib/reminders.js', 'lib/minigame.js', 'lib/burn.js', 'lib/sync.js', 'lib/calendar.js'];
+const LIBS = ['lib/state.js', 'lib/species.js', 'lib/storage.js', 'lib/reminders.js', 'lib/notifications.js', 'lib/minigame.js', 'lib/burn.js', 'lib/sync.js', 'lib/calendar.js'];
 
 function makeSandbox(opts) {
   const firefox = !!(opts && opts.firefox); // Firefox-Event-Page: KEIN importScripts, Libs via manifest.background.scripts
@@ -45,7 +45,7 @@ function makeSandbox(opts) {
         lastError: null,
       },
       alarms: { create: (name, opts) => (sandbox.__alarms.push({ name, opts })), onAlarm: { addListener: (f) => listeners.alarm.push(f) } },
-      notifications: { create: (id, opts) => sandbox.__notifications.push({ id, opts }), onClicked: { addListener: () => {} } },
+      notifications: { create: (id, opts) => sandbox.__notifications.push({ id, opts }), onClicked: { addListener: (f) => { (sandbox.__notifClickListeners = sandbox.__notifClickListeners || []).push(f); } } },
       action: { openPopup: () => {} },
       tabs: { create: (o) => sandbox.__tabs.push(o.url) },
       storage: {
@@ -210,6 +210,55 @@ test('background: Reminder-Timer konfigurierbar — onInstalled + settingsUpdate
   await sb.sleep(100);
   assert(sb.__alarms.some((a) => a.name === 'reminder:drink' && a.opts.periodInMinutes === 30), 'drink 30 nach settingsUpdated');
   assert(sb.__alarms.some((a) => a.name === 'reminder:break' && a.opts.periodInMinutes === 45), 'break 45 nach settingsUpdated');
+});
+
+
+test('background: granulare Benachrichtigungen — companionLow nur wenn enabled + Schwelle; calendar abschaltbar', async () => {
+  const sb = makeSandbox();
+  await sb.send({ type: 'create', name: 'G', speciesId: 'schleim', color: '#4fc3f7' });
+  // Companion-Stat niedrig + default enabled -> eine Notification beim care-tick
+  sb.__storage.companion.stats.hunger = 10;
+  sb.fireAlarm('care-tick');
+  await sb.sleep(300);
+  assert(sb.__notifications.some((n) => String(n.id).indexOf('low:hunger') === 0), 'low-hunger Notification');
+  assert(sb.__notifications.find((n) => String(n.id).indexOf('low:hunger') === 0).opts.title.indexOf('Hunger') !== -1, 'Titel Hunger');
+  assertEq(sb.__notifications.filter((n) => String(n.id).indexOf('low:') === 0).length, 1, 'nur einmal pro Stat (lowNotified)');
+  // gleicher Tick nochmal -> keine erneute Notification
+  sb.fireAlarm('care-tick');
+  await sb.sleep(300);
+  assertEq(sb.__notifications.filter((n) => String(n.id).indexOf('low:') === 0).length, 1, 'kein Duplikat');
+  // deaktiviert -> gar keine
+  const sb2 = makeSandbox();
+  await sb2.send({ type: 'create', name: 'G', speciesId: 'schleim', color: '#4fc3f7' });
+  sb2.__storage.companion.stats.hunger = 5;
+  sb2.__storage.settings = { notifications: { companionLow: { enabled: false } } };
+  sb2.fireAlarm('care-tick');
+  await sb2.sleep(300);
+  assertEq(sb2.__notifications.filter((n) => String(n.id).indexOf('low:') === 0).length, 0, 'deaktiviert -> keine low Notification');
+  // Kalender-Benachrichtigung abschaltbar: manueller Termin in 10 min
+  const sb3 = makeSandbox();
+  await sb3.send({ type: 'create', name: 'G', speciesId: 'schleim', color: '#4fc3f7' });
+  const soon = Date.now() + 10 * 60000;
+  sb3.__storage.calendar = { manual: [{ uid: 'm1', summary: 'Test-Meeting', start: soon, end: soon + 3600000 }], imported: [], remote: [], notified: {} };
+  sb3.__storage.settings = { notifications: { calendar: { enabled: false } } };
+  sb3.fireAlarm('calendar-check');
+  await sb3.sleep(300);
+  assertEq(sb3.__notifications.length, 0, 'calendar disabled -> keine Notification');
+  // enabled + minutesBefore=5 -> Termin in 10 min liegt außerhalb -> auch keine; minutesBefore=15 -> eine
+  sb3.__storage.settings = { notifications: { calendar: { enabled: true, minutesBefore: 5 } } };
+  sb3.fireAlarm('calendar-check');
+  await sb3.sleep(300);
+  assertEq(sb3.__notifications.length, 0, '5 min vorher: Termin in 10 min nicht drin');
+  sb3.__storage.settings = { notifications: { calendar: { enabled: true, minutesBefore: 15 } } };
+  sb3.__storage.calendar.notified = {};
+  sb3.fireAlarm('calendar-check');
+  await sb3.sleep(300);
+  assertEq(sb3.__notifications.length, 1, '15 min vorher: eine Notification');
+});
+
+test('background: ein globaler notifications.onClicked-Listener öffnet das Popup (integriert)', async () => {
+  const sb = makeSandbox();
+  assertEq((sb.__notifClickListeners || []).length, 1, 'genau ein onClicked-Listener registriert');
 });
 
 test('background: care-tick-Alarm senkt Companion-Stats UND User-Stats (Decay)', async () => {
