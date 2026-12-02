@@ -572,39 +572,63 @@ test('ui: sw.js hat versionierten Cache (VERSION -> Cache-Name) + network-first 
   assert(/SHELL_SET[\s\S]*networkFirst/.test(sw), 'sw.js: Shell-Assets (.html/.css/.js) müssen network-first sein');
 });
 
-/* ---------- minigames: gamerun (Jump & Run) ---------- */
+/* ---------- minigames: gamerun v2 (deterministische GD-Level, Fairness, Playability) ---------- */
 
-test('gamerun: levelFor/speedFor — Level alle 400px, Speed steigt monoton', () => {
-  assertEq(GameRun.levelFor(0), 1, 'Start Level 1');
-  assertEq(GameRun.levelFor(399), 1, '399px noch L1');
-  assertEq(GameRun.levelFor(400), 2, '400px = L2');
-  assertEq(GameRun.levelFor(1200), 4, '1200px = L4');
-  assert(GameRun.speedFor(1) === GameRun.BASE_SPEED, 'L1 = Base');
-  assert(GameRun.speedFor(5) > GameRun.speedFor(2), 'Speed steigt');
-  assert(GameRun.speedFor(2) > GameRun.speedFor(1), 'monoton');
+test('gamerun: 3 Level, aufsteigend (Speed/Länge/Features)', () => {
+  assertEq(GameRun.LEVELS.length, 3, 'genau 3 Level');
+  const [l1, l2, l3] = GameRun.LEVELS;
+  assert(l1.speed < l2.speed && l2.speed < l3.speed, 'Speed steigt');
+  assert(l1.length < l2.length && l2.length < l3.length, 'Länge steigt');
+  assert(l1.stars === 1 && l2.stars === 2 && l3.stars === 3, 'Sterne steigen');
+  assert(!l1.features.doubleJump && !l1.features.coins && !l1.features.moving, 'L1 pur');
+  assert(l2.features.doubleJump && l2.features.coins && !l2.features.moving, 'L2 +Doppelsprung +Coins');
+  assert(l3.features.doubleJump && l3.features.coins && l3.features.moving, 'L3 +bewegt');
+  assert(new Set(GameRun.LEVELS.map((l) => l.seed)).size === 3, 'eigene Seeds pro Level');
 });
 
-test('gamerun: gapFor — nie unter MIN_GAP, wird mit Level enger; obstacleFor — Typen je Level', () => {
-  for (let l = 1; l <= 10; l++) {
-    for (let i = 0; i < 50; i++) {
-      const g = GameRun.gapFor(l, Math.random);
-      assert(g >= GameRun.MIN_GAP, 'gap >= MIN_GAP (L' + l + ')');
+test('gamerun: Level sind deterministisch — gleicher Seed = identisches Layout, anderer Seed !=', () => {
+  for (const def of GameRun.LEVELS) {
+    const a = JSON.stringify(GameRun.generateLevel(def));
+    const b = JSON.stringify(GameRun.generateLevel(def));
+    assertEq(a, b, 'L' + def.id + ' deterministisch');
+    const other = JSON.stringify(GameRun.generateLevel(Object.assign({}, def, { seed: def.seed + 1 })));
+    assert(a !== other, 'L' + def.id + ' anderer Seed -> anderes Layout');
+  }
+});
+
+test('gamerun: FAIRNESS — jedes Hindernis jedes Levels ist per isPassable schaffbar', () => {
+  for (const def of GameRun.LEVELS) {
+    const lvl = GameRun.generateLevel(def);
+    assert(lvl.obstacles.length >= 5, 'L' + def.id + ' hat genug Hindernisse (' + lvl.obstacles.length + ')');
+    let prev = null;
+    for (const ob of lvl.obstacles) {
+      const chk = GameRun.isPassable(prev, ob, def);
+      assert(chk.ok, 'L' + def.id + ' Hindernis ' + ob.type + ' @' + Math.round(ob.x) + ' fair: ' + (chk.reason || ''));
+      prev = ob;
     }
   }
-  const avg = (l) => { let s = 0; for (let i = 0; i < 200; i++) s += GameRun.gapFor(l, Math.random); return s / 200; };
-  assert(avg(8) < avg(1), 'Gap im Schnitt enger bei hohem Level');
-  assert(['block', 'spike'].indexOf(GameRun.obstacleFor(1, () => 0.1).type) !== -1, 'L1 nur block/spike');
-  assertEq(GameRun.obstacleFor(3, () => 0.1).type, 'tall', 'L3 kann tall');
-  assertEq(GameRun.obstacleFor(5, () => 0.9).type, 'double', 'L5 kann double');
-  assert(GameRun.canDoubleJump(4) === true && GameRun.canDoubleJump(3) === false, 'Doppelsprung ab L4');
 });
 
-test('gamerun: hits (AABB) + xpFor Formel', () => {
-  assert(GameRun.hits({ x: 0, y: 0, w: 10, h: 10 }, { x: 5, y: 5, w: 10, h: 10 }), 'overlap -> hit');
-  assert(!GameRun.hits({ x: 0, y: 0, w: 10, h: 10 }, { x: 10, y: 0, w: 10, h: 10 }), 'berühren nicht -> kein Hit');
-  assert(!GameRun.hits({ x: 0, y: 0, w: 10, h: 10 }, { x: 0, y: 20, w: 10, h: 10 }), 'nebeneinander y -> kein Hit');
-  assertEq(GameRun.xpFor(0, 1), 8, 'L1, 0px = 8 XP');
-  assertEq(GameRun.xpFor(950, 3), 3 * 8 + 9, 'L3, 950px = 33 XP');
+test('gamerun: PLAYABILITY — Auto-Player-simulate() schafft alle 3 Level ohne Kollision', () => {
+  for (const def of GameRun.LEVELS) {
+    const sim = GameRun.simulate(def);
+    assertEq(sim.collisions, 0, 'L' + def.id + ' keine Kollision');
+    assert(sim.completed, 'L' + def.id + ' completed (frames=' + sim.frames + ')');
+    if (def.features.coins) assert(sim.coinsCollected > 0, 'L' + def.id + ' Coins einsammelbar (' + sim.coinsCollected + ')');
+  }
+});
+
+test('gamerun: scoreFor + bestForLevel', () => {
+  const def = GameRun.LEVELS[0];
+  const s1 = GameRun.scoreFor(def, { dist: 1000, coinsCollected: 0, completed: false });
+  assertEq(s1.score, 1000, 'score = dist');
+  assertEq(s1.xp, 10, 'xp = score/100');
+  const s2 = GameRun.scoreFor(def, { dist: def.length, coinsCollected: 5, completed: true });
+  assertEq(s2.score, def.length + 250 + 500, 'dist + coins*50 + completion 500');
+  assertEq(s2.xp, Math.floor(s2.score / 100) + 10, 'xp + Level-Bonus bei completed');
+  assertEq(GameRun.bestForLevel(null, 1), 0, 'kein games-Objekt -> 0');
+  assertEq(GameRun.bestForLevel({ jump: { levels: { 2: 4550 } } }, 2), 4550, 'Best pro Level gelesen');
+  assertEq(GameRun.bestForLevel({ jump: { levels: { 2: 4550 } } }, 1), 0, 'anderes Level -> 0');
 });
 
 /* ---------- minigames: battle (Wellen) ---------- */

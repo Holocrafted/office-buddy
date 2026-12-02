@@ -349,6 +349,13 @@ async function handleMessage(msg) {
       g.lastXp = xp;
       const score = Math.max(0, Math.floor(Number(msg.score) || 0));
       if (score > (g.best || 0)) g.best = score;
+      // pro-Level-Best (z. B. Jump&Run-Level) in games[game].levels[level] = max
+      if (msg.meta && Number.isInteger(Number(msg.meta.level))) {
+        g.levels = g.levels || {};
+        const lv = String(Number(msg.meta.level));
+        const ls = Math.max(0, Math.floor(Number(msg.meta.score != null ? msg.meta.score : score) || 0));
+        if (ls > (g.levels[lv] || 0)) g.levels[lv] = ls;
+      }
       games[game] = g;
       await Storage.set(Storage.KEYS.games, games);
       syncPush();

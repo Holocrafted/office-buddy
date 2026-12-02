@@ -213,6 +213,22 @@ test('background: Reminder-Timer konfigurierbar — onInstalled + settingsUpdate
 });
 
 
+test('background: gameResult mit meta.level speichert pro-Level-Best (max)', async () => {
+  const sb = makeSandbox();
+  await sb.send({ type: 'create', name: 'G', speciesId: 'schleim', color: '#4fc3f7' });
+  let r = await sb.send({ type: 'gameResult', game: 'jump', xp: 10, score: 3100, meta: { level: 1, score: 3100 } });
+  assertEq(r.ok, true, 'ok');
+  let g = sb.__storage.games.jump;
+  assertEq(g.best, 3100, 'best gesamt');
+  assertEq(g.levels['1'], 3100, 'level 1 best');
+  // kleinerer Score fürs gleiche Level ändert nichts, größerer schon
+  await sb.send({ type: 'gameResult', game: 'jump', xp: 5, score: 500, meta: { level: 1, score: 500 } });
+  assertEq(sb.__storage.games.jump.levels['1'], 3100, 'kleinerer Level-Score ignoriert');
+  await sb.send({ type: 'gameResult', game: 'jump', xp: 5, score: 9999, meta: { level: 1, score: 4200 } });
+  assertEq(sb.__storage.games.jump.levels['1'], 4200, 'größerer Level-Score gewonnen');
+  assertEq(sb.__storage.games.jump.best, 9999, 'best gesamt unabhängig');
+});
+
 test('background: granulare Benachrichtigungen — companionLow nur wenn enabled + Schwelle; calendar abschaltbar', async () => {
   const sb = makeSandbox();
   await sb.send({ type: 'create', name: 'G', speciesId: 'schleim', color: '#4fc3f7' });
