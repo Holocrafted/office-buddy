@@ -195,6 +195,23 @@ test('background: gameResult (Minigames jump/battle/farm) vergibt XP + happy-Bon
   assertEq(games.farm.best, 2, 'farm best = level als score');
 });
 
+
+test('background: Reminder-Timer konfigurierbar — onInstalled + settingsUpdated setzen Alarme neu', async () => {
+  const sb = makeSandbox();
+  sb.__storage.settings = { reminders: { drink: { periodInMinutes: 15 } } }; // break nicht gesetzt -> Default 90
+  sb.fireInstalled('install');
+  await sb.sleep(100);
+  assert(sb.__alarms.some((a) => a.name === 'reminder:drink' && a.opts.periodInMinutes === 15), 'drink 15 aus settings');
+  assert(sb.__alarms.some((a) => a.name === 'reminder:break' && a.opts.periodInMinutes === 90), 'break default 90 (nicht gesetzt)');
+  // settingsUpdated: neue Werte sofort übernehmen
+  sb.__storage.settings.reminders = { drink: { periodInMinutes: 30 }, break: { periodInMinutes: 45 } };
+  const r = await sb.send({ type: 'settingsUpdated' });
+  assertEq(r.ok, true, 'settingsUpdated ok');
+  await sb.sleep(100);
+  assert(sb.__alarms.some((a) => a.name === 'reminder:drink' && a.opts.periodInMinutes === 30), 'drink 30 nach settingsUpdated');
+  assert(sb.__alarms.some((a) => a.name === 'reminder:break' && a.opts.periodInMinutes === 45), 'break 45 nach settingsUpdated');
+});
+
 test('background: care-tick-Alarm senkt Companion-Stats UND User-Stats (Decay)', async () => {
   const sb = makeSandbox();
   await sb.send({ type: 'create', name: 'G', speciesId: 'schleim', color: '#b388ff' });

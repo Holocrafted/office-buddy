@@ -259,6 +259,17 @@ test('chat: makeRateLimiter — limit pro Fenster, retryAt', () => {
   assert(rl(2, 1001).ok === true, 'anderer User unabhängig');
 });
 
+
+test('social: isStickerPost — nur Emoji (≤12 Zeichen), Text gemischt nicht', () => {
+  assert(social.isStickerPost('🔥') === true, 'einzelnes Emoji');
+  assert(social.isStickerPost('❤️🎉🐾') === true, 'mehrere Emoji');
+  assert(social.isStickerPost('🥕 ') === true, 'mit Leerzeichen');
+  assert(social.isStickerPost('hi 🔥') === false, 'Text + Emoji = kein Sticker');
+  assert(social.isStickerPost('hallo') === false, 'nur Text');
+  assert(social.isStickerPost('') === false, 'leer');
+  assert(social.isStickerPost('🔥'.repeat(13)) === false, 'zu lang (>12)');
+});
+
 /* ---------- Runner ---------- */
 
 (async () => {

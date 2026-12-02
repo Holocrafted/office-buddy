@@ -101,7 +101,7 @@
   });
 
   document.getElementById('back').addEventListener('click', () => {
-    chrome.tabs.create({ url: chrome.runtime.getURL('ui/popup.html') });
+    location.href = 'popup.html';
   });
 
   render();

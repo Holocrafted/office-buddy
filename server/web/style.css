@@ -204,3 +204,13 @@ button:disabled { opacity: 0.5; cursor: default; }
 .center-card { max-width: 420px; margin: 8vh auto 0; text-align: center; }
 .center-card img { image-rendering: pixelated; width: 80px; height: 80px; }
 #status { font-family: var(--px-font); font-size: 13px; line-height: 1.6; }
+
+/* Pinnwand: Emoji-Picker + große Sticker-Posts */
+.emoji-row { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
+.emoji-row button {
+  min-width: 40px; min-height: 40px; font-size: 20px; padding: 4px 8px;
+  background: var(--panel); border: 3px solid var(--panel-edge); border-radius: 4px; cursor: pointer;
+}
+.emoji-row button:hover { border-color: var(--accent); }
+.post-body { font-size: 13px; margin-top: 2px; overflow-wrap: anywhere; }
+.post-body.sticker { font-size: 34px; text-align: center; padding: 6px 0; line-height: 1.2; }

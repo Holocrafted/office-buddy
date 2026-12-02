@@ -144,7 +144,7 @@
   });
 
   document.getElementById('back').addEventListener('click', () => {
-    chrome.tabs.create({ url: chrome.runtime.getURL('ui/games.html') });
+    location.href = 'games.html';
   });
 
   /* ---------- Companion-Decal (animiert) ---------- */

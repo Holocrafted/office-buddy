@@ -8,10 +8,19 @@
   const icsInput = document.getElementById('calendar-ics-url');
   const msg = document.getElementById('msg');
   const status = document.getElementById('sync-status');
+  const drinkInput = document.getElementById('remind-drink');
+  const breakInput = document.getElementById('remind-break');
 
   OfficeBuddyStorage.get(OfficeBuddyStorage.KEYS.settings).then((settings) => {
     if (settings && settings.serverUrl) input.value = settings.serverUrl;
     if (settings && settings.calendarIcsUrl) icsInput.value = settings.calendarIcsUrl;
+    const r = (settings && settings.reminders) || {};
+    drinkInput.value = (r.drink && r.drink.periodInMinutes) || 60;
+    breakInput.value = (r.break && r.break.periodInMinutes) || 90;
+  });
+
+  document.getElementById('open-calendar').addEventListener('click', () => {
+    location.href = 'calendar.html'; // gleicher Tab — kein neues Fenster
   });
 
   async function refreshStatus() {
@@ -55,7 +64,15 @@
       return;
     }
     settings.calendarIcsUrl = icsUrl || undefined;
+    // Timer (Trinken/Fokus): Intervalle konfigurierbar, 0 = aus; Titel/Messages bleiben Default
+    const drinkMin = Math.max(0, Math.min(1440, Math.floor(Number(drinkInput.value) || 0)));
+    const breakMin = Math.max(0, Math.min(1440, Math.floor(Number(breakInput.value) || 0)));
+    const rem = (settings.reminders = settings.reminders || {});
+    rem.drink = Object.assign({ title: 'Wasser trinken!', message: 'Dein Companion hat Durst.' }, rem.drink, { periodInMinutes: drinkMin });
+    rem.break = Object.assign({ title: 'Bildschirmpause!', message: 'Kurz aufstehen, durchatmen, Augen entspannen.' }, rem.break, { periodInMinutes: breakMin });
     await OfficeBuddyStorage.set(OfficeBuddyStorage.KEYS.settings, settings);
-    msg.textContent = '✓ gespeichert' + (serverUrl ? ': ' + serverUrl : '') + (icsUrl ? ' · ICS: ' + icsUrl : '');
+    try { await OfficeBuddyApi.send({ type: 'settingsUpdated' }); } catch (e) { /* SW evtl. asleep — wird beim nächsten Start gelesen */ }
+    msg.textContent = '✓ gespeichert' + (serverUrl ? ': ' + serverUrl : '') + (icsUrl ? ' · ICS: ' + icsUrl : '') +
+      ' · Timer: Trinken ' + drinkMin + ' min, Pause ' + breakMin + ' min';
   });
 })();

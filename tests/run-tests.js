@@ -693,6 +693,62 @@ test('farm: plant/water/growth/harvest — inkl. Offline-Wachstum (Zeitstempel) 
   assert(Farm.isUnlocked('melon', 4) === false && Farm.isUnlocked('melon', 5) === true, 'Melone ab L5');
 });
 
+
+/* ---------- state: NaN-Sicherheit / Legacy-Sanitize (Hunger-Bug) ---------- */
+
+test('state: clamp ist NaN-sicher (Legacy-Stats -> 0, nie NaN)', () => {
+  assertEq(State.clamp(NaN), 0, 'NaN -> 0');
+  assertEq(State.clamp(undefined), 0, 'undefined -> 0');
+  assertEq(State.clamp('42'), 42, 'String-Zahl ok');
+  assertEq(State.clamp(150), 100, 'cap 100');
+  assertEq(State.clamp(-5), 0, 'floor 0');
+});
+
+test('state: sanitizeCompanion repariert Legacy-Companion (fehlende/NaN Stats)', () => {
+  const legacy = { name: 'Alt', speciesId: 'schleim', color: '#fff', xp: 10, level: 1, stats: { hunger: NaN }, mood: 'happy' };
+  const s = State.sanitizeCompanion(legacy);
+  assert(Number.isFinite(s.stats.hunger), 'hunger endlich');
+  assert(Number.isFinite(s.stats.happiness), 'happiness ergänzt');
+  assert(s.stats.hunger >= 0 && s.stats.hunger <= 100, 'im Range');
+  const noStats = State.sanitizeCompanion({ name: 'GanzAlt', speciesId: 'schleim', color: '#fff' });
+  assertEq(noStats.stats.hunger, 100, 'Default 100');
+  assertEq(noStats.level, 1, 'level sane');
+});
+
+test('state: care auf Legacy-Companion produziert kein NaN (Drag&Drop-Feed-Bug)', () => {
+  const legacy = { name: 'Alt', speciesId: 'schleim', color: '#fff', xp: 0, level: 1, stats: {}, mood: 'happy' };
+  State.care(legacy, 'feed', 1000);
+  assert(Number.isFinite(legacy.stats.hunger), 'hunger nach feed endlich, war: ' + legacy.stats.hunger);
+  assert(legacy.stats.hunger <= 100, 'geclampt');
+  const nan = { stats: { hunger: NaN, happiness: 50 }, xp: 0, level: 1, mood: 'happy' };
+  State.care(nan, 'feed', 1000);
+  assert(Number.isFinite(nan.stats.hunger), 'NaN + feed -> endlich');
+});
+
+/* ---------- reminders: konfigurierbare Timer, 0 = aus (clear statt create) ---------- */
+
+test('reminders: setupReminders mit Settings — custom period, 0 löscht Alarm, Defaults mergen', () => {
+  const Reminders = require('../extension/lib/reminders.js');
+  const created = [];
+  const cleared = [];
+  const alarms = {
+    create: (name, opts) => created.push({ name, opts }),
+    clear: (name) => cleared.push(name),
+    onAlarm: { addListener: () => {} },
+  };
+  const notif = { create: () => {}, onClicked: { addListener: () => {} } };
+  // Defaults
+  Reminders.setupReminders(alarms, notif, null, undefined);
+  assert(created.some((a) => a.name === 'reminder:drink' && a.opts.periodInMinutes === 60), 'default drink 60');
+  assert(created.some((a) => a.name === 'reminder:break' && a.opts.periodInMinutes === 90), 'default break 90');
+  // custom + disabled
+  created.length = 0; cleared.length = 0;
+  Reminders.setupReminders(alarms, notif, null, { drink: { periodInMinutes: 15 }, break: { periodInMinutes: 0 } });
+  assert(created.some((a) => a.name === 'reminder:drink' && a.opts.periodInMinutes === 15), 'drink 15');
+  assert(!created.some((a) => a.name === 'reminder:break'), 'break 0 -> kein create');
+  assert(cleared.indexOf('reminder:break') !== -1 && cleared.indexOf('reminder:drink') !== -1, 'alte Alarme werden gecleared');
+});
+
 /* ---------- Runner ---------- */
 
 (async () => {

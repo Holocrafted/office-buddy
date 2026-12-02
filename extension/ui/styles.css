@@ -302,3 +302,8 @@ input[type="datetime-local"], input[type="file"] {
   button { flex: 1 1 auto; }
   canvas#buddy, canvas#preview { width: min(64vw, 160px); }
 }
+
+/* kompaktere Popup-/Options-Abschnitte */
+body > h2 { margin: 12px 0 4px; font-size: 12px; }
+.reminder-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.reminder-row label { font-size: 13px; min-width: 110px; }
