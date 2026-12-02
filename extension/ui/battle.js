@@ -242,7 +242,7 @@
   document.getElementById('start').addEventListener('click', () => { if (!running && !dead) { cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); startWave(); } });
   document.getElementById('retry').addEventListener('click', () => { reset(); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); });
   document.getElementById('back').addEventListener('click', () => {
-    chrome.tabs.create({ url: chrome.runtime.getURL('ui/games.html') });
+    location.href = 'games.html';
   });
 
   (async () => {

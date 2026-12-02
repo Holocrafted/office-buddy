@@ -10,12 +10,12 @@
   document.querySelectorAll('.game-card').forEach((card) => {
     const game = card.getAttribute('data-game');
     card.querySelector('button').addEventListener('click', () => {
-      chrome.tabs.create({ url: chrome.runtime.getURL('ui/' + (PAGES[game] || 'minigame.html')) });
+      location.href = PAGES[game] || 'minigame.html';
     });
   });
 
   document.getElementById('back').addEventListener('click', () => {
-    chrome.tabs.create({ url: chrome.runtime.getURL('ui/popup.html') });
+    location.href = 'popup.html';
   });
 
   (async () => {

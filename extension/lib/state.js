@@ -34,7 +34,24 @@
   const CARE_ANIM_MS = 4000; // Care-Animation läuft 4 s
 
   function clamp(v) {
-    return Math.max(0, Math.min(100, v));
+    const n = Number(v);
+    if (!Number.isFinite(n)) return 0; // NaN/undefined (z. B. Legacy-Companion) nie durchreichen
+    return Math.max(0, Math.min(100, n));
+  }
+
+  // Legacy-/kaputte Companion reparieren: Stats müssen endliche Zahlen 0..100 sein,
+  // xp/level/ mood sane. Default-Werte wie bei createCompanion.
+  function sanitizeCompanion(c) {
+    if (!c || typeof c !== 'object') return c;
+    const def = createCompanion(c.name || 'Buddy', c.speciesId, c.color, c.createdAt || Date.now());
+    if (!c.stats || typeof c.stats !== 'object') c.stats = {};
+    for (const s of STATS_COMPANION) {
+      c.stats[s] = Number.isFinite(Number(c.stats[s])) ? clamp(c.stats[s]) : def.stats[s];
+    }
+    c.xp = Number.isFinite(Number(c.xp)) && Number(c.xp) >= 0 ? Math.floor(Number(c.xp)) : 0;
+    c.level = levelForXp(c.xp);
+    if (typeof c.mood !== 'string' || !c.mood) c.mood = moodFromStats(c.stats);
+    return c;
   }
 
   function levelForXp(xp) {
@@ -89,6 +106,7 @@
   // Ein Care-Tick (alle 5 Min): Companion-Stats decay × Spezies-Modifikator, clamp 0–100, Mood neu.
   function tick(state, speciesDef, now) {
     const mod = speciesDef && typeof speciesDef.decayModifier === 'number' ? speciesDef.decayModifier : 1;
+    sanitizeCompanion(state);
     for (const s of STATS_COMPANION) {
       state.stats[s] = clamp(state.stats[s] - TICK_DECAY[s] * mod);
     }
@@ -124,6 +142,7 @@
     const def = CARE_ACTIONS[action];
     if (!def) throw new Error('unknown care action: ' + action);
     const t = typeof now === 'number' ? now : Date.now();
+    sanitizeCompanion(companion);
     companion.stats[def.stat] = clamp(companion.stats[def.stat] + def.amount);
     addXp(companion, def.xp);
     companion.lastCare = { action, anim: def.anim, at: t };
@@ -137,7 +156,8 @@
     const def = USER_ACTIONS[action];
     if (!def) throw new Error('unknown user action: ' + action);
     const t = typeof now === 'number' ? now : Date.now();
-    userStats[def.stat] = clamp(userStats[def.stat] + def.amount);
+    if (!userStats || typeof userStats !== 'object') userStats = createUserStats(t);
+    userStats[def.stat] = clamp((Number.isFinite(Number(userStats[def.stat])) ? Number(userStats[def.stat]) : 100) + def.amount);
     userStats.updatedAt = t;
     addXp(companion, def.xp);
     companion.updatedAt = t;
@@ -171,6 +191,7 @@
     BLOCK_AT,
     CARE_ANIM_MS,
     clamp,
+    sanitizeCompanion,
     levelForXp,
     levelTitle,
     moodFromStats,

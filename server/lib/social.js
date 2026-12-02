@@ -47,6 +47,16 @@ function leaderboard(entries, limit) {
     .map((e, i) => Object.assign({ rank: i + 1 }, e));
 }
 
+// Sticker-Post: nur Emoji (max 12 Zeichen nach trim) — wird in der UI groß gerendert.
+// Emoji-Erkennung ohne Regex-Unicode-Property (Node-kompatibel): nach Entfernen aller
+// Emoji/Sonstigen-Zeichen darf nichts übrig bleiben.
+function isStickerPost(body) {
+  const t = String(body == null ? '' : body).trim();
+  if (t.length === 0 || t.length > 12) return false;
+  const stripped = t.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu, '');
+  return stripped.length === 0;
+}
+
 // Besucher-Aggregation für ownerId: [{userId, count, lastAt}]
 function visitStats(rows, ownerId) {
   const map = new Map();
@@ -67,5 +77,6 @@ module.exports = {
   isPendingIncoming,
   validateMessage,
   leaderboard,
+  isStickerPost,
   visitStats,
 };

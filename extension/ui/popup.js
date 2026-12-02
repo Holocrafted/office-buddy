@@ -16,7 +16,7 @@
 
   // Icon, das sich mit dem Level füllt: graue Basis + farbige Füllschicht (clip-path von unten).
   function fillIcon(icon, value, label) {
-    const v = Math.max(0, Math.min(100, Math.round(value)));
+    const v = Math.max(0, Math.min(100, Math.round(Number.isFinite(Number(value)) ? Number(value) : 0)));
     const wrap = document.createElement('span');
     wrap.className = 'ficon';
     wrap.title = label + ': ' + v + '/100';
@@ -80,10 +80,13 @@
         24 * 60 * 60 * 1000
       ).slice(0, 3);
       box.innerHTML = '';
+      const section = document.getElementById('calendar-section');
       if (events.length === 0) {
-        box.textContent = 'Heute nichts anstehend.';
+        // aufräumen: leeren Kalender-Block ganz ausblenden
+        if (section) section.style.display = 'none';
         return;
       }
+      if (section) section.style.display = '';
       for (const ev of events) {
         const row = document.createElement('div');
         row.className = 'cal-row';

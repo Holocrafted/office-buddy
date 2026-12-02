@@ -11,11 +11,18 @@
   };
 
   function setupReminders(alarmsApi, notificationsApi, actionApi, settings) {
-    const cfg = Object.assign({}, DEFAULTS, settings || {});
+    // pro Key mergen, damit Teil-Settings (nur drink gesetzt) die Defaults fürs andere behalten
+    const cfg = {};
+    for (const name of Object.keys(DEFAULTS)) {
+      cfg[name] = Object.assign({}, DEFAULTS[name], (settings && settings[name]) || {});
+    }
     for (const name of Object.keys(cfg)) {
       const c = cfg[name];
+      const alarmName = 'reminder:' + name;
+      // deaktiviert (0) oder geändert: alten Alarm erst löschen, damit nichts Stale übrig bleibt
+      if (typeof alarmsApi.clear === 'function') alarmsApi.clear(alarmName);
       if (typeof c.periodInMinutes === 'number' && c.periodInMinutes > 0) {
-        alarmsApi.create('reminder:' + name, { periodInMinutes: c.periodInMinutes });
+        alarmsApi.create(alarmName, { periodInMinutes: c.periodInMinutes });
       }
     }
     alarmsApi.onAlarm.addListener((alarm) => {

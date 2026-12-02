@@ -50,7 +50,9 @@ async function getSettings() {
 }
 
 async function getCompanion() {
-  return Storage.get(Storage.KEYS.companion);
+  const c = await Storage.get(Storage.KEYS.companion);
+  // Legacy-State (fehlende/NaN-Stats) beim Lesen reparieren — sonst landet NaN im UI
+  return c ? State.sanitizeCompanion(c) : c;
 }
 
 async function saveCompanion(companion) {
@@ -227,10 +229,24 @@ async function notifyUpcoming(cal) {
 
 /* ---------- Message-Hub ---------- */
 
+// Timer/Reminder-Alarme aus den Settings (neu) aufsetzen — z. B. nach Speichern in den Optionen.
+function applyReminders() {
+  if (Reminders && chrome.alarms && chrome.notifications) {
+    Storage.get(Storage.KEYS.settings).then((settings) => {
+      Reminders.setupReminders(chrome.alarms, chrome.notifications, chrome.action, settings && settings.reminders);
+    });
+  }
+}
+
 async function handleMessage(msg) {
   if (!msg || typeof msg.type !== 'string') return { ok: false, error: 'bad message' };
 
   switch (msg.type) {
+    case 'settingsUpdated': {
+      applyReminders(); // Timer-Intervalle sofort neu setzen
+      refreshCalendar();
+      return { ok: true };
+    }
     case 'getState': {
       const companion = await getCompanion();
       const userStats = await getUserStats();
@@ -349,11 +365,7 @@ if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage)
     }
     chrome.alarms.create(CARE_TICK_ALARM, { periodInMinutes: CARE_TICK_MINUTES });
     chrome.alarms.create(CALENDAR_ALARM, { periodInMinutes: CALENDAR_MINUTES });
-    if (Reminders && chrome.alarms && chrome.notifications) {
-      Storage.get(Storage.KEYS.settings).then((settings) => {
-        Reminders.setupReminders(chrome.alarms, chrome.notifications, chrome.action, settings && settings.reminders);
-      });
-    }
+    applyReminders();
     refreshCalendar();
   });
 

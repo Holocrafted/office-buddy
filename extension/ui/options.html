@@ -15,9 +15,29 @@
     <button id="btn-pair" class="secondary">Jetzt verbinden (Pairing)</button>
     <button id="btn-sync" class="secondary">Sync jetzt</button>
   </div>
-  <h2>Kalender (lokal, wird nicht synchronisiert)</h2>
-  <input type="text" id="calendar-ics-url" placeholder="ICS-URL (z. B. Outlook: Kalender veröffentlichen → .ics-Link)">
-  <p class="muted" style="font-size:11px">Die URL wird nur lokal zum Laden der Termine verwendet (Benachrichtigung ≤ 30 Min vor Start). Manuelle Termine + .ics-Import: <a href="calendar.html" target="_blank">Kalender-Seite</a>.</p>
+  <h2>Kalender — lokal-first (kein Veröffentlichen nötig)</h2>
+  <div class="buttons">
+    <button id="open-calendar">📅 Lokalen Kalender öffnen</button>
+  </div>
+  <p class="muted" style="font-size:11px">Manuelle Termine + .ics-Datei-Import — alles bleibt lokal in der Extension und wird <b>nie synchronisiert</b>. Benachrichtigung ≤ 30 Min vor Start. Funktioniert sofort, ohne dass du einen Kalender irgendwo veröffentlichen musst.</p>
+  <details style="margin-top:6px">
+    <summary class="muted" style="font-size:11px;cursor:pointer">Optional: ICS-URL (z. B. Outlook-Kalender veröffentlichen → .ics-Link)</summary>
+    <input type="text" id="calendar-ics-url" placeholder="https://…/calendar.ics" style="margin-top:6px">
+    <p class="muted" style="font-size:11px">Nur lokal zum Laden der Termine verwendet. Leer lassen, wenn du nichts veröffentlichen kannst/möchtest.</p>
+  </details>
+
+  <h2>Erinnerungen (Timer: Trinken / Fokus-Pause)</h2>
+  <div class="reminder-row">
+    <label for="remind-drink">💧 Trinken alle</label>
+    <input type="number" id="remind-drink" min="0" max="1440" step="5" style="width:80px">
+    <span class="muted" style="font-size:11px">Min (0 = aus)</span>
+  </div>
+  <div class="reminder-row">
+    <label for="remind-break">🌙 Pause alle</label>
+    <input type="number" id="remind-break" min="0" max="1440" step="5" style="width:80px">
+    <span class="muted" style="font-size:11px">Min (0 = aus)</span>
+  </div>
+  <p class="muted" style="font-size:11px">Änderungen wirken sofort (Alarme werden neu gesetzt). Standard: 60 / 90 Min.</p>
   <p id="msg"></p>
   <p id="sync-status" class="muted"></p>
   <p style="font-size:12px;color:var(--muted)">

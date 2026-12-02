@@ -159,7 +159,7 @@
   document.getElementById('start').addEventListener('click', () => { reset(); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); });
   document.getElementById('retry').addEventListener('click', () => { reset(); cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); });
   document.getElementById('back').addEventListener('click', () => {
-    chrome.tabs.create({ url: chrome.runtime.getURL('ui/games.html') });
+    location.href = 'games.html';
   });
   const press = (e) => { if (e.type === 'keydown' && e.code !== 'Space' && e.code !== 'ArrowUp') return; e.preventDefault(); jump(); };
   canvas.addEventListener('pointerdown', press);

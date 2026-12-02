@@ -21,6 +21,12 @@
     return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
   function fmtTs(ts) { try { return new Date(Number(ts)).toLocaleString(); } catch (e) { return String(ts); } }
+  // Sticker-Post = nur Emoji (≤12 Zeichen) → wird groß gerendert (gleiches Kriterium wie server/lib/social.js)
+  function isSticker(t) {
+    t = String(t == null ? '' : t).trim();
+    if (!t || t.length > 12) return false;
+    return t.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu, '').length === 0;
+  }
 
   function drawSprite(canvas, speciesId, color, mood) {
     if (window.OfficeBuddyRender && speciesId) {
@@ -299,8 +305,9 @@
       const row = document.createElement('div');
       row.className = 'device-row';
       const canDelete = p.author.userId === myId || ownerId === myId;
+      const sticker = isSticker(p.body);
       row.innerHTML = '<div><b>' + esc(p.author.displayName || p.author.username) + '</b> ' +
-        '<span class="dev-meta">' + fmtTs(p.at) + '</span><div style="font-size:13px;margin-top:2px">' + esc(p.body) + '</div></div>';
+        '<span class="dev-meta">' + fmtTs(p.at) + '</span><div class="post-body' + (sticker ? ' sticker' : '') + '">' + esc(p.body) + '</div></div>';
       if (canDelete) {
         const del = document.createElement('button');
         del.className = 'danger'; del.textContent = '🗑'; del.title = 'Löschen';
@@ -334,6 +341,17 @@
   el('board-text').addEventListener('keydown', (e) => { if (e.key === 'Enter' && visitTarget) postBoard(visitTarget.userId, el('board-text'), el('board-msg'), el('board-list')); });
   el('own-board-send').addEventListener('click', () => postBoard(myId, el('own-board-text'), el('own-board-msg'), el('own-board')));
   el('own-board-text').addEventListener('keydown', (e) => { if (e.key === 'Enter') postBoard(myId, el('own-board-text'), el('own-board-msg'), el('own-board')); });
+
+  // Emoji/Sticker-Picker: Klick hängt das Emoji an das jeweilige Eingabefeld an
+  document.querySelectorAll('.emoji-row').forEach((row) => {
+    const target = el(row.getAttribute('data-for'));
+    row.querySelectorAll('button').forEach((b) => {
+      b.addEventListener('click', () => {
+        target.value = (target.value + b.textContent).slice(0, 2000);
+        target.focus();
+      });
+    });
+  });
 
   /* ---------- Besuche ---------- */
 
