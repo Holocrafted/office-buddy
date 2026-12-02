@@ -524,11 +524,14 @@ test('chat: send an offline friend → 409; online → SSE-Relay 1:1, serverseit
 });
 
 test('social: boardUnread im Sync-meta (Device) — Freund postet → 1; eigene Board lesen → 0; eigene Posts zählen nicht', async () => {
-  // frisches Device-Token für web holen (das alte wurde im Widerruf-Test revoked)
+  // frisches Device-Token für web holen (das alte wurde im Widerruf-Test revoked):
+  // register → claim (Session) → poll liefert erst danach das Device-JWT
   const pr = await web('/api/pairing/register', { method: 'POST' });
-  const polled = await anon('/api/pairing/poll?token=' + pr.json.token);
-  const freshToken = polled.json.deviceToken;
   await web('/api/pairing/claim', { method: 'POST', body: { token: pr.json.token } });
+  const polled = await anon('/api/pairing/poll?token=' + pr.json.token);
+  assertEq(polled.status, 200, 'poll nach claim 200');
+  const freshToken = polled.json.deviceToken;
+  assert(typeof freshToken === 'string' && freshToken.split('.').length === 3, 'frisches JWT');
   // admin postet auf web's Pinnwand
   let r = await admin('/api/social/board', { method: 'POST', body: { ownerId: socialUserId, body: 'Pinnwand-Test 🐾' } });
   assertEq(r.status, 200, 'post ok');
