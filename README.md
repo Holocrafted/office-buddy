@@ -42,7 +42,7 @@ Alle Benachrichtigungen laufen über `chrome.alarms` → `chrome.notifications` 
 Über „🎮 Minigames“ im Popup kommt man zum Hub (`ui/games.html`) mit Best-Scores. Vier Spiele, jeweils mit Companion-Sprite (als Spielfigur bzw. Decal) und XP über den `gameResult`-Hub im Background (+10 % wenn der Companion `happy` ist, Best-Score lokal in `games`):
 
 - **Klick bei Grün** (`minigame.html`): Reaktionsspiel, 5 Runden
-- **Jump & Run** (`jump.html`): Side-Scroller — der Companion rennt selbst, Level alle 400 px (schneller, engere Lücken, mehr Hindernisse, Doppelsprung ab L4); Tap/Klick/Leertaste = springen
+- **Jump & Run** (`jump.html`): Auto-Runner im Geometry-Dash-Stil — der Companion rennt selbst (Sprite als Spielfigur), Tap/Klick/Leertaste = springen. **3 feste, deterministische Level** (Seed pro Level, für alle identisch; Fairness pro Hindernis geprüft + Auto-Player-Simulation in den Tests): L1 Lobby (rein), L2 Großraumbüro (+Doppelsprung, 🪙 Coins), L3 Chefetage (+bewegte Hindernisse, schneller). **Best-Liste pro Level** (Levelwahl zeigt 🏆 Best, In-Game-Best-Marker), Score = Distanz + Coins×50 + Completion-Bonus, XP via `gameResult` mit `meta.level`
 - **VS Tickets & Staub** (`battle.html`): Wellen-Battle — Companion saugt automatisch, per Klick Vakuum-Flächenschaden (Cooldown), 🧹-Türme auf Slots (Punkte pro Kill); Gegner: 📄 Tickets, 🌫️ Staub, 📋 Boss jede 5. Welle; 3 Herzen
 - **Farm** (`farm.html`): 4×3-Felder, Drag&Drop **und** Tap-to-plant (mobil), Gießen (🚿) = 2× Wachstum + 25 % XP, zeitstempelbasiertes Wachstum (offline-tauglich), Farm-Level schalten neue Kulturen frei (🥕 L1, 🍅 L2, 🎃 L3, 🍉 L5), Companion als Decal im Farm-Bereich; Zustand persistent in `farm`
 

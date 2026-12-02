@@ -9,24 +9,36 @@
 </head>
 <body>
   <h1>Jump &amp; Run</h1>
-  <p class="hint">Tippen / Klicken / Leertaste = springen<span id="dj-hint"></span>. Level steigen alle 400 px.</p>
-  <div class="stage">
-    <canvas id="game" class="game-canvas" width="480" height="240"></canvas>
-  </div>
-  <div id="hud" class="hud"></div>
-  <div class="buttons">
-    <button id="start">▶ Start</button>
-    <button class="secondary" id="back">← Minigames</button>
-  </div>
-  <div id="gameover" style="display:none">
-    <p id="go-text"></p>
+
+  <div id="level-select">
+    <p class="hint">Auto-Runner im Geometry-Dash-Stil: dein Companion rennt von selbst, du springst (Tippen/Klick/Leertaste). 3 feste Level — für alle gleich. Bestes Ergebnis pro Level wird gespeichert.</p>
+    <div class="game-hub" id="level-list"></div>
     <div class="buttons">
-      <button id="retry">↻ Nochmal</button>
+      <button class="secondary" id="back">← Minigames</button>
     </div>
   </div>
-  <p id="msg"></p>
+
+  <div id="game-view" style="display:none">
+    <div id="hud" class="hud"></div>
+    <div class="bar" style="height:8px;border:2px solid var(--panel-edge);border-radius:2px;overflow:hidden;background:var(--bg);margin:4px 0">
+      <div id="progress" style="height:100%;width:0%;background:var(--accent)"></div>
+    </div>
+    <div class="stage">
+      <canvas id="game" class="game-canvas" width="480" height="240"></canvas>
+    </div>
+    <div class="buttons">
+      <button class="secondary" id="btn-abort">■ Aufgeben</button>
+      <button class="secondary" id="btn-levels">← Levelwahl</button>
+    </div>
+    <div id="overlay" style="display:none;text-align:center;margin-top:8px">
+      <p id="overlay-text" style="font-family:var(--px-font);font-size:13px"></p>
+      <div class="buttons" id="overlay-buttons"></div>
+    </div>
+    <p id="msg"></p>
+  </div>
 
   <script src="../lib/state.js"></script>
+  <script src="../lib/storage.js"></script>
   <script src="../lib/gamerun.js"></script>
   <script src="api.js"></script>
   <script src="render.js"></script>
