@@ -45,7 +45,40 @@
   const onlineSet = new Set();          // friend userIds, die online sind
   const peerKeys = new Map();           // userId -> public JWK
   const chatHistory = new Map();        // userId -> [{mine, text, at}] (nur diese Sitzung)
+  const chatUnread = new Map();         // userId -> Anzahl ungelesener E2E-Nachrichten
   let chatPartner = null;
+
+  /* ---------- Web-Benachrichtigungen (Notification API, Prefs in localStorage) ---------- */
+
+  const WN_KEY = 'ob-web-notif';
+  function wnPrefs() {
+    try { return Object.assign({ chat: true, board: true }, JSON.parse(localStorage.getItem(WN_KEY) || '{}')); }
+    catch (e) { return { chat: true, board: true }; }
+  }
+  function wnSave(p) { try { localStorage.setItem(WN_KEY, JSON.stringify(p)); } catch (e) {} }
+  function webNotify(title, body) {
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    if (!document.hidden) return; // nur im Hintergrund
+    try { new Notification(title, { body: body || '', icon: '/icons/icon-192.png' }); } catch (e) {}
+  }
+  function initWebNotifPrefs() {
+    const p = wnPrefs();
+    const c = el('wn-chat'), b = el('wn-board'), perm = el('wn-perm');
+    if (c) c.checked = p.chat;
+    if (b) b.checked = p.board;
+    if (c) c.addEventListener('change', () => { const q = wnPrefs(); q.chat = c.checked; wnSave(q); });
+    if (b) b.addEventListener('change', () => { const q = wnPrefs(); q.board = b.checked; wnSave(q); });
+    if (perm) {
+      const refresh = () => {
+        perm.style.display = (typeof Notification !== 'undefined' && Notification.permission === 'default') ? '' : 'none';
+      };
+      perm.addEventListener('click', async () => {
+        if (typeof Notification !== 'undefined') { try { await Notification.requestPermission(); } catch (e) {} }
+        refresh();
+      });
+      refresh();
+    }
+  }
 
   /* ---------- Bestenliste ---------- */
 
@@ -87,8 +120,10 @@
       row.className = 'device-row';
       row.style.cursor = 'pointer';
       const online = onlineSet.has(fr.userId);
+      const unread = chatUnread.get(fr.userId) || 0;
       row.innerHTML = '<div><b>' + esc(fr.displayName || fr.username) + '</b> ' +
-        '<span class="badge ' + (online ? 'ok' : 'off') + '">' + (online ? '● online' : '○ offline') + '</span></div>' +
+        '<span class="badge ' + (online ? 'ok' : 'off') + '">' + (online ? '● online' : '○ offline') + '</span>' +
+        (unread > 0 ? ' <span class="badge ok">' + unread + ' neu</span>' : '') + '</div>' +
         '<span class="dev-meta">🔒 E2E</span>';
       row.addEventListener('click', () => openChat(fr));
       box.appendChild(row);
@@ -207,6 +242,8 @@
 
   async function openChat(fr) {
     chatPartner = fr;
+    chatUnread.delete(fr.userId);
+    renderChatPartners(lastFriends);
     el('chat-with').textContent = fr.displayName || fr.username;
     el('chat-partners').style.display = 'none';
     el('chat').style.display = '';
@@ -277,12 +314,24 @@
     });
     es.addEventListener('msg', async (ev) => {
       const d = JSON.parse(ev.data);
+      let text;
       try {
         const jwk = await getPeerKey(d.from);
-        const text = await window.OfficeBuddyE2E.decryptFrom(d.from, async () => jwk, d.env);
-        appendChatMsg(d.from, false, text);
+        text = await window.OfficeBuddyE2E.decryptFrom(d.from, async () => jwk, d.env);
       } catch (e) {
-        appendChatMsg(d.from, false, '🔒 [nicht entschlüsselbar: ' + e.message + ']');
+        text = '🔒 [nicht entschlüsselbar: ' + e.message + ']';
+      }
+      appendChatMsg(d.from, false, text);
+      const open = chatPartner && chatPartner.userId === d.from;
+      if (!open) {
+        chatUnread.set(d.from, (chatUnread.get(d.from) || 0) + 1);
+        renderChatPartners(lastFriends);
+      }
+      // E2E: Notification nur mit Absender, nie Inhalt
+      const p = wnPrefs();
+      if (p.chat && !open) {
+        const fr = (lastFriends || []).find((f) => f.userId === d.from);
+        webNotify('🔒 Neue E2E-Nachricht', 'von ' + (fr ? (fr.displayName || fr.username) : '#' + d.from) + ' — in /social lesen');
       }
     });
     es.addEventListener('peer-offline', (ev) => {
@@ -391,6 +440,28 @@
     }
   }
 
+  /* ---------- Pinnwand-Poll: Badge + Notification bei neuen Einträgen (eigene Board) ---------- */
+
+  const lastBoardIds = new Set();
+  async function pollOwnBoard() {
+    const r = await api('/api/social/board?owner=me');
+    if (!r.json || !r.json.ok) return;
+    const posts = r.json.posts || [];
+    const fresh = posts.filter((p) => !lastBoardIds.has(p.id));
+    if (lastBoardIds.size > 0 && fresh.length > 0) {
+      const badge = el('own-board-badge');
+      if (badge) badge.innerHTML = ' <span class="badge ok">' + fresh.length + ' neu</span>';
+      const p = wnPrefs();
+      if (p.board && fresh.length > 0) {
+        const newest = fresh[0];
+        const author = newest.author ? (newest.author.displayName || newest.author.username) : '?';
+        webNotify('📌 Neuer Pinnwand-Eintrag', author + ': ' + String(newest.body).slice(0, 60));
+      }
+    }
+    for (const p of posts) lastBoardIds.add(p.id);
+    if (el('own-board')) loadBoard(myId, el('own-board'));
+  }
+
   /* ---------- Boot ---------- */
 
   let lastFriends = [];
@@ -401,10 +472,17 @@
     const me = await api('/api/me');
     if (me.status !== 200 || !me.json || !me.json.ok) { location.href = '/'; return; }
     myId = me.json.user.id;
+    initWebNotifPrefs();
     loadLeaderboard('global');
     await loadFriends();
     loadVisitors();
     await loadBoard(myId, el('own-board'));
+    // erste Board-Antwort als gelesen markieren (Server setzt board_seen_at beim owner=me-Read)
+    {
+      const r = await api('/api/social/board?owner=me');
+      if (r.json && r.json.ok) for (const p of r.json.posts) lastBoardIds.add(p.id);
+    }
+    setInterval(pollOwnBoard, 30000);
     // eigenen E2E-Schlüssel veröffentlichen + Presence/Relay starten
     try {
       await window.OfficeBuddyE2E.publishKey((jwk) => apiPut('/api/chat/keys', { publicKey: jwk }));

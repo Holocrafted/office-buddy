@@ -18,6 +18,14 @@
       <a href="/">← Dashboard</a>
     </div>
 
+    <div class="card" style="padding:8px 12px">
+      🔔 Browser-Benachrichtigungen (Web):
+      <label style="font-size:12px"><input type="checkbox" id="wn-chat"> 💬 Chat</label>
+      <label style="font-size:12px"><input type="checkbox" id="wn-board"> 📌 Pinnwand</label>
+      <button id="wn-perm" class="secondary" style="min-height:32px;padding:2px 10px;font-size:11px">erlauben</button>
+      <span class="muted" style="font-size:10px">Chat-Notifications zeigen aus E2E-Gründen keinen Inhalt. Nur wenn das Tab im Hintergrund ist.</span>
+    </div>
+
     <div class="card">
       <h2>Bestenliste <span class="muted" style="text-transform:none;letter-spacing:0">(nur Stats: Level/XP)</span></h2>
       <div style="margin-bottom:6px">
@@ -84,7 +92,7 @@
     </div>
 
     <div class="card">
-      <h2>📌 Meine Pinnwand</h2>
+      <h2>📌 Meine Pinnwand <span id="own-board-badge"></span></h2>
       <div id="own-board"><p class="muted">—</p></div>
       <div style="display:flex;gap:8px;margin-top:6px">
         <input id="own-board-text" maxlength="2000" placeholder="Eintrag…" autocomplete="off" style="flex:1">

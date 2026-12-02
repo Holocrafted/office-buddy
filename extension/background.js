@@ -109,11 +109,33 @@ async function syncPush() {
   }
 }
 
+// Pinnwand-Zähler aus dem Sync-meta: bei Anstieg einmalig benachrichtigen (notifications.board).
+async function notifyBoardIfNeeded(meta) {
+  if (!meta || !Number.isFinite(Number(meta.boardUnread))) return;
+  const settings = await getSettings();
+  const cfg = Notifications.merge(settings);
+  const next = Math.max(0, Math.floor(Number(meta.boardUnread)));
+  const prev = Number.isFinite(Number(settings.lastBoardUnread)) ? Number(settings.lastBoardUnread) : 0;
+  settings.lastBoardUnread = next;
+  await Storage.set(Storage.KEYS.settings, settings);
+  const delta = Notifications.boardNotificationDelta(prev, next);
+  if (delta > 0 && Notifications.isEnabled(cfg, 'board') && typeof chrome !== 'undefined' && chrome.notifications) {
+    chrome.notifications.create('board:' + Date.now(), {
+      type: 'basic',
+      iconUrl: 'ui/icon.png',
+      title: '📌 Neue Pinnwand-Einträge',
+      message: delta + (delta === 1 ? ' neuer Eintrag' : ' neue Einträge') + ' auf deiner Companion-Pinnwand — im Web-Dashboard (/social) ansehen.',
+      priority: 1,
+    });
+  }
+}
+
 async function syncPull() {
   try {
     const settings = await getSettings();
     if (!settings.serverUrl || !settings.deviceToken) return;
     const r = await makeSyncClient(settings).pull(settings.lastSyncAt || 0);
+    if (r.ok) await notifyBoardIfNeeded(r.meta);
     if (r.ok && r.changed) {
       let companion = await getCompanion();
       companion = Sync.applyServerData(companion, r.data, Date.now());
