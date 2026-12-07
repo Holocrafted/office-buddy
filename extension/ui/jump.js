@@ -29,6 +29,115 @@
   let best = 0;
   let clouds = [{ x: 100, y: 40 }, { x: 300, y: 70 }, { x: 430, y: 30 }];
 
+  /* ---------- Pixel-Art-Props (Büro-Gegenstände als Hindernisse) ----------
+   * Jedes Prop ist eine Pixel-Map (Strings, ein Char = ein Pixel); '.' = transparent.
+   * Wird 1:1 auf die Hindernis-Box skaliert (imageSmoothing aus → crisp). */
+  const PAL = {
+    k: '#141824', w: '#e8ecf4', g: '#9aa3b8', d: '#5a6274', o: '#2a2f42',
+    b: '#5f8fff', r: '#ff5f7a', y: '#ffd54a', n: '#8a5a3a', p: '#6fcf6f', c: '#5fd3ff',
+  };
+  const PROPS = {
+    crate: [
+      '.kkkkkkkkkkkk.',
+      '.knnnnnnnnnnk.',
+      '.knknnnnnnknk.',
+      '.knnnnnnnnnnk.',
+      '.knnnnnnnnnnk.',
+      '.knknnnnnnknk.',
+      '.knnnnnnnnnnk.',
+      '.kkkkkkkkkkkk.',
+    ],
+    printer: [
+      '................',
+      '.kkkkkkkkkkkkkk.',
+      '.kwwwwwwwwwwwwk.',
+      '.kwbbbbbbbbbbwk.',
+      '.kddddddddddddk.',
+      '.kddkwwwwkddddk.',
+      '.kddkyrbkdddddk.',
+      '.kddddddddddddk.',
+      '.kwwwwwwwwwwwwk.',
+      '.kddddddddddddk.',
+      '.kkkkkkkkkkkkkk.',
+      '................',
+    ],
+    desk: [
+      '.kkkkkkkkkkkkkk.',
+      '.kddddddddddddk.',
+      '.knnnnnnnnnnnnk.',
+      '.kddddddddddddk.',
+      '.kddkkkkddddddk.',
+      '.kddkwwkddddddk.',
+      '.kddkkkkddddddk.',
+      '..kk........kk..',
+      '..kk........kk..',
+      '..kk........kk..',
+      '.kkkk......kkkk.',
+      '................',
+    ],
+    chair: [
+      '.kkkkkk.....',
+      '.kddddk.....',
+      '.kddddk.....',
+      '.kddddk.....',
+      '.kddddkkkkk.',
+      '.kddddddddk.',
+      '..kddddddk..',
+      '..kkddkk....',
+      '..kk..kk....',
+      '.kook..kook.',
+      '.kkkk..kkkk.',
+      '............',
+    ],
+    plant: [
+      '...pppp.....',
+      '..pppppp....',
+      '.pppppppp...',
+      '.ppkppkpp...',
+      '..pppppp....',
+      '...kkkk.....',
+      '..kddddk....',
+      '.kddddddk...',
+      '.knnnnnnnk..',
+      '.kddddddk...',
+      '..kddddk....',
+      '...kkkk.....',
+    ],
+    server: [
+      '.kkkkkkkkkkkk.',
+      '.kddddddddddk.',
+      '.kbygrkgrykbk.',
+      '.kddddddddddk.',
+      '.krkgybkgrkdk.',
+      '.kddddddddddk.',
+      '.kgybkrygkryb.',
+      '.kddddddddddk.',
+      '.krykgrkbygrk.',
+      '.kddddddddddk.',
+      '.kbgrkrykgybk.',
+      '.kddddddddddk.',
+      '.krkgybkgrykb.',
+      '.kddddddddddk.',
+      '.kkkkkkkkkkkk.',
+      '..............',
+    ],
+  };
+
+  function drawProp(name, x, y, w, h) {
+    const map = PROPS[name];
+    if (!map) return;
+    const cw = w / map[0].length, ch = h / map.length;
+    for (let r = 0; r < map.length; r++) {
+      const row = map[r];
+      for (let c = 0; c < row.length; c++) {
+        const col = PAL[row[c]];
+        if (!col) continue;
+        ctx.fillStyle = col;
+        ctx.fillRect(Math.round(x + c * cw), Math.round(y + r * ch), Math.ceil(cw), Math.ceil(ch));
+      }
+    }
+  }
+
   function makeSprite() {
     const off = document.createElement('canvas');
     off.width = off.height = 64;
@@ -156,31 +265,35 @@
       ctx.fillStyle = '#aab4cc';
       ctx.fillRect(x + 2, y + 2, p.w - 4, 3);
     }
-    // Hindernisse
+    // Hindernisse: Props als Pixel-Art, Spitzen als Dreiecke
     for (const ob of level.obstacles) {
       const x = ob.x - player.dist;
       if (x > W || x + ob.w < 0) continue;
       const s = G.obstacleSpan(ob, player.frame);
       const yTop = GROUND - s.y1, hgt = s.y1 - s.y0;
-      ctx.fillStyle = '#10131c';
-      ctx.fillRect(x, yTop, ob.w, hgt);
-      const col = ob.type === 'spike' ? '#ff5f7a' : ob.type === 'tall' ? '#e0aa66' : ob.moving ? '#c58aff' : '#9aa3b8';
-      ctx.fillStyle = col;
-      ctx.fillRect(x + 2, yTop + 2, ob.w - 4, hgt - 4);
-      if (ob.type === 'spike' || ob.type === 'double') {
+      if (ob.prop) {
+        if (ob.moving) { // bewegte Props: lila Glow als Rahmen
+          ctx.strokeStyle = '#c58aff';
+          ctx.strokeRect(x - 2, yTop - 2, ob.w + 4, hgt + 4);
+        }
+        drawProp(ob.prop, x, yTop, ob.w, hgt);
+      } else {
+        ctx.fillStyle = '#10131c';
+        ctx.fillRect(x, yTop, ob.w, hgt);
         ctx.fillStyle = '#ff5f7a';
         const n = ob.type === 'double' ? 2 : 1;
         for (let i = 0; i < n; i++) {
           const sx = x + 2 + (i * ob.w) / n;
+          const sw = ob.w / n;
           ctx.beginPath();
           if (ob.hang) { // hängt an der Decke: Spitze nach unten
             ctx.moveTo(sx, yTop + hgt - 2);
-            ctx.lineTo(sx + ob.w / n / 2, yTop + 2);
-            ctx.lineTo(sx + ob.w / n - 2, yTop + hgt - 2);
+            ctx.lineTo(sx + sw / 2, yTop + 2);
+            ctx.lineTo(sx + sw - 2, yTop + hgt - 2);
           } else {
             ctx.moveTo(sx, yTop + hgt - 2);
-            ctx.lineTo(sx + ob.w / n / 2, yTop + 2);
-            ctx.lineTo(sx + ob.w / n - 2, yTop + hgt - 2);
+            ctx.lineTo(sx + sw / 2, yTop + 2);
+            ctx.lineTo(sx + sw - 2, yTop + hgt - 2);
           }
           ctx.fill();
         }

@@ -61,12 +61,19 @@
     return speed * airFrames() * (jumps || 1) * 0.92; // 8% Sicherheitspuffer
   }
 
+  // Hindernis-Typen. Props (Drucker, Schreibtisch, Stuhl, …) werden in der UI als
+  // Pixel-Art gespritet (siehe jump.js); spike/double bleiben klassische Spitzen.
   const OBSTACLE_TYPES = {
-    block: { w: 30, h: 30 },
+    crate: { w: 30, h: 30, prop: 'crate' },
+    printer: { w: 34, h: 30, prop: 'printer' },
+    desk: { w: 46, h: 32, prop: 'desk' },
+    chair: { w: 24, h: 30, prop: 'chair' },
+    plant: { w: 22, h: 32, prop: 'plant' },
+    server: { w: 26, h: 52, prop: 'server' },
     spike: { w: 26, h: 24 },
-    tall: { w: 26, h: 52 },
     double: { w: 82, h: 24 }, // zwei Spitzen nebeneinander (braucht Doppelsprung)
   };
+  const PROP_TYPES = ['crate', 'printer', 'desk', 'chair', 'plant', 'server'];
 
   // Mindestlücke, damit man nach einem Sprung landet, BEVOR das nächste Hindernis kommt
   // (sonst ist man noch in der Luft und kann nicht erneut springen — unfair).
@@ -121,7 +128,7 @@
       const t = OBSTACLE_TYPES[type];
       const moving = f.moving && !hang && rnd() < 0.35 && type !== 'double';
       const ob = {
-        x: Math.round(x), type, w: t.w, h: t.h,
+        x: Math.round(x), type, prop: t.prop || null, w: t.w, h: t.h,
         y0: hang ? CEILING_H - t.h : surfY,
         y1: hang ? CEILING_H : surfY + t.h,
         surfY: hang ? CEILING_H : surfY,
@@ -136,13 +143,13 @@
     }
     function gapAhead(minExtra) { return minLandGap(speed, prevOb ? prevOb.w : 0) + minExtra + rnd() * 120; }
 
-    // flaches Hindernis auf dem Boden
+    // flaches Hindernis auf dem Boden — meist ein Office-Prop (Pixel-Art)
     function flatPattern(x) {
       const r = rnd();
-      let type = 'block';
-      if (r < 0.3) type = 'spike';
-      else if (r < 0.5) type = 'tall';
-      else if (r > 0.85 && f.doubleJump) type = 'double';
+      let type;
+      if (r < 0.18) type = 'spike';
+      else if (r > 0.9 && f.doubleJump) type = 'double';
+      else type = PROP_TYPES[Math.floor(rnd() * PROP_TYPES.length)];
       const ox = x + gapAhead(10);
       const ob = addObstacle(ox, 0, false, type);
       if (ob) addCoinsArc(ox - 60);
@@ -158,7 +165,7 @@
       startGround(nx);
       const r = rnd();
       let type = 'spike';
-      if (r < 0.4) type = 'block';
+      if (r < 0.4) type = PROP_TYPES[Math.floor(rnd() * PROP_TYPES.length)];
       else if (r > 0.8 && f.doubleJump) type = 'double';
       const ob = addObstacle(nx + minLandGap(speed, 0) + 10 + rnd() * 60, 0, false, type);
       if (ob) addCoinsArc(x + g / 2, 110);
@@ -176,7 +183,7 @@
       let end = px + w;
       // Hindernis hinter dem Pfeiler: volle Landelücke (Fallhöhe vom Pfeiler oben einrechnen)
       if (rnd() < 0.6) {
-        const ob = addObstacle(end + minLandGap(speed, 0) + 10 + rnd() * 60, 0, false, rnd() < 0.5 ? 'spike' : 'block');
+        const ob = addObstacle(end + minLandGap(speed, 0) + 10 + rnd() * 60, 0, false, rnd() < 0.5 ? 'spike' : PROP_TYPES[Math.floor(rnd() * PROP_TYPES.length)]);
         if (ob) { addCoinsArc(px + w / 2, y + 90); end = ob.x + ob.w; }
       }
       return end + minLandGap(speed, 0) + 10 + rnd() * 80;
@@ -453,8 +460,13 @@
         }
       }
     }
-    // in der Luft über einer Lücke: Doppelsprung, um breite Lücken zu schaffen
-    if (!jump && !surf && !st.onGround && st.jumps < maxJumps && st.vy < 0) jump = true;
+    // in der Luft über einer Lücke: Doppelsprung nur wenn die Restlücke mehr als eine
+    // halbe Sprungweite ist (bei schmalen Lücken würde man sonst ins nächste Hindernis springen)
+    if (!jump && !surf && !st.onGround && st.jumps < maxJumps && st.vy < 0) {
+      const next = nextSurfaceAfter(level, st, px + 6);
+      const gapRest = next ? next.x0 - front : Infinity;
+      if (gapRest > speed * airFrames() * 0.92 * 0.5) jump = true;
+    }
     return { jump, fly };
   }
 
@@ -531,7 +543,7 @@
 
   return {
     GRAVITY, JUMP_V, MAX_FALL, PLAYER_X, PLAYER_SIZE, GROUND_OFFSET, CEILING_H, DEATH_H, FLY_FRAMES,
-    LEVELS, OBSTACLE_TYPES,
+    LEVELS, OBSTACLE_TYPES, PROP_TYPES,
     mulberry32, maxJumpHeight, airFrames, maxJumpDistance, minLandGap, isPassable, checkLevel,
     generateLevel, newState, step, pickSurface, crossedSurface, obstacleSpan, autoInput, simulate, hits, scoreFor, bestForLevel,
   };
