@@ -572,21 +572,32 @@ test('ui: sw.js hat versionierten Cache (VERSION -> Cache-Name) + network-first 
   assert(/SHELL_SET[\s\S]*networkFirst/.test(sw), 'sw.js: Shell-Assets (.html/.css/.js) müssen network-first sein');
 });
 
-/* ---------- minigames: gamerun v2 (deterministische GD-Level, Fairness, Playability) ---------- */
+/* ---------- minigames: gamerun v3 (6 deterministische GD-Level, Blöcke/Gravitation/Flug, Fairness, Playability) ---------- */
 
-test('gamerun: 3 Level, aufsteigend (Speed/Länge/Features)', () => {
-  assertEq(GameRun.LEVELS.length, 3, 'genau 3 Level');
-  const [l1, l2, l3] = GameRun.LEVELS;
-  assert(l1.speed < l2.speed && l2.speed < l3.speed, 'Speed steigt');
-  assert(l1.length < l2.length && l2.length < l3.length, 'Länge steigt');
-  assert(l1.stars === 1 && l2.stars === 2 && l3.stars === 3, 'Sterne steigen');
-  assert(!l1.features.doubleJump && !l1.features.coins && !l1.features.moving, 'L1 pur');
-  assert(l2.features.doubleJump && l2.features.coins && !l2.features.moving, 'L2 +Doppelsprung +Coins');
-  assert(l3.features.doubleJump && l3.features.coins && l3.features.moving, 'L3 +bewegt');
-  assert(new Set(GameRun.LEVELS.map((l) => l.seed)).size === 3, 'eigene Seeds pro Level');
+test('gamerun v3: 6 Level, aufsteigend (Speed/Länge/Sterne/Dauer 45-120s/Features)', () => {
+  assertEq(GameRun.LEVELS.length, 6, 'genau 6 Level');
+  const L = GameRun.LEVELS;
+  for (let i = 1; i < L.length; i++) {
+    assert(L[i - 1].speed < L[i].speed, 'Speed steigt (L' + L[i].id + ')');
+    assert(L[i - 1].length < L[i].length, 'Länge steigt (L' + L[i].id + ')');
+    assertEq(L[i].stars, i + 1, 'Sterne steigen');
+  }
+  for (const def of L) {
+    const dur = def.length / def.speed / 60;
+    assert(dur >= 40 && dur <= 125, 'L' + def.id + ' Dauer im Rahmen 45-120s (' + dur.toFixed(0) + 's)');
+  }
+  assert(L[4].length / L[4].speed / 60 >= 95, 'L5 ~100s');
+  assert(L[5].length / L[5].speed / 60 >= 115, 'L6 ~120s (2 Minuten)');
+  assert(!L[0].features.platforms && !L[0].features.doubleJump, 'L1 pur');
+  assert(L[1].features.platforms && !L[1].features.doubleJump, 'L2 +Blöcke/Lücken');
+  assert(L[2].features.doubleJump && L[2].features.coins && !L[2].features.moving, 'L3 +Doppelsprung +Coins');
+  assert(L[3].features.moving && !L[3].features.gravity && !L[3].features.fly, 'L4 +bewegt');
+  assert(L[4].features.gravity && !L[4].features.fly, 'L5 +Gravitation');
+  assert(L[5].features.gravity && L[5].features.fly, 'L6 +Flug');
+  assert(new Set(L.map((l) => l.seed)).size === 6, 'eigene Seeds pro Level');
 });
 
-test('gamerun: Level sind deterministisch — gleicher Seed = identisches Layout, anderer Seed !=', () => {
+test('gamerun v3: Level sind deterministisch — gleicher Seed = identisches Layout, anderer Seed !=', () => {
   for (const def of GameRun.LEVELS) {
     const a = JSON.stringify(GameRun.generateLevel(def));
     const b = JSON.stringify(GameRun.generateLevel(def));
@@ -596,20 +607,31 @@ test('gamerun: Level sind deterministisch — gleicher Seed = identisches Layout
   }
 });
 
-test('gamerun: FAIRNESS — jedes Hindernis jedes Levels ist per isPassable schaffbar', () => {
+test('gamerun v3: Level-Inhalt — Blöcke, Lücken, Orbs je nach Feature', () => {
   for (const def of GameRun.LEVELS) {
     const lvl = GameRun.generateLevel(def);
     assert(lvl.obstacles.length >= 5, 'L' + def.id + ' hat genug Hindernisse (' + lvl.obstacles.length + ')');
+    if (def.features.platforms) assert(lvl.platforms.length >= 3, 'L' + def.id + ' hat Blöcke (' + lvl.platforms.length + ')');
+    if (def.features.gravity) assert(lvl.orbs.filter((o) => o.kind === 'gravity').length >= 2, 'L' + def.id + ' hat Gravitations-Orbs');
+    if (def.features.fly) assert(lvl.orbs.some((o) => o.kind === 'fly'), 'L' + def.id + ' hat Flug-Orb');
+  }
+});
+
+test('gamerun v3: FAIRNESS — checkLevel + jedes Hindernis per isPassable schaffbar', () => {
+  for (const def of GameRun.LEVELS) {
+    const lvl = GameRun.generateLevel(def);
+    const chk = GameRun.checkLevel(lvl, def);
+    assert(chk.ok, 'L' + def.id + ' checkLevel fair: ' + (chk.reason || ''));
     let prev = null;
     for (const ob of lvl.obstacles) {
-      const chk = GameRun.isPassable(prev, ob, def);
-      assert(chk.ok, 'L' + def.id + ' Hindernis ' + ob.type + ' @' + Math.round(ob.x) + ' fair: ' + (chk.reason || ''));
+      const c = GameRun.isPassable(prev, ob, def);
+      assert(c.ok, 'L' + def.id + ' Hindernis ' + ob.type + ' @' + Math.round(ob.x) + ' fair: ' + (c.reason || ''));
       prev = ob;
     }
   }
 });
 
-test('gamerun: PLAYABILITY — Auto-Player-simulate() schafft alle 3 Level ohne Kollision', () => {
+test('gamerun v3: PLAYABILITY — Auto-Player-simulate() schafft alle 6 Level ohne Kollision', () => {
   for (const def of GameRun.LEVELS) {
     const sim = GameRun.simulate(def);
     assertEq(sim.collisions, 0, 'L' + def.id + ' keine Kollision');
@@ -618,7 +640,28 @@ test('gamerun: PLAYABILITY — Auto-Player-simulate() schafft alle 3 Level ohne 
   }
 });
 
-test('gamerun: scoreFor + bestForLevel', () => {
+test('gamerun v3: step() — Gravitations-Orb dreht dir, Flug-Orb setzt flyFrames', () => {
+  const def = GameRun.LEVELS[4]; // L5 hat gravity
+  const lvl = GameRun.generateLevel(def);
+  const orb = lvl.orbs.find((o) => o.kind === 'gravity');
+  const st = GameRun.newState();
+  while (st.dist + GameRun.PLAYER_X + 38 < orb.x && st.frame < 60 * 400) {
+    if (GameRun.step(st, lvl, GameRun.autoInput(st, lvl)) === 'died') break;
+  }
+  GameRun.step(st, lvl, GameRun.autoInput(st, lvl));
+  assertEq(st.dir, -1, 'Gravitation gedreht');
+  const def6 = GameRun.LEVELS[5]; // L6 hat fly
+  const lvl6 = GameRun.generateLevel(def6);
+  const forb = lvl6.orbs.find((o) => o.kind === 'fly');
+  const st6 = GameRun.newState();
+  while (st6.dist + GameRun.PLAYER_X + 38 < forb.x && st6.frame < 60 * 400) {
+    if (GameRun.step(st6, lvl6, GameRun.autoInput(st6, lvl6)) === 'died') break;
+  }
+  GameRun.step(st6, lvl6, GameRun.autoInput(st6, lvl6));
+  assert(st6.flyFrames > 0, 'Flug-Modus aktiv');
+});
+
+test('gamerun v3: scoreFor + bestForLevel', () => {
   const def = GameRun.LEVELS[0];
   const s1 = GameRun.scoreFor(def, { dist: 1000, coinsCollected: 0, completed: false });
   assertEq(s1.score, 1000, 'score = dist');
