@@ -746,73 +746,129 @@ test('battle: scoreFor + bestForMap', () => {
   assertEq(Battle.bestForMap(null, 1), 0, 'default 0');
 });
 
-/* ---------- minigames: farm v2 (Idle: viele Crops, Wasser-Boost, Boden, Prestige, Best) ---------- */
+/* ---------- minigames: farm v3 (Idle: Währung/Shop, persistenter Boden, Prestige am aktuellen Level) ---------- */
 
-test('farm v2: 8 Kulturen mit langen growMs, Unlock staffelt über Level', () => {
+test('farm v3: 8 Kulturen mit sell/seedCost, Start-Saatgut für ALLE Kulturen, Unlock staffelt über Level', () => {
   assertEq(Object.keys(Farm.CROPS).length, 8, '8 Crops');
   const ids = Object.values(Farm.CROPS);
-  assert(ids.every((c) => c.growMs >= 30000), 'alle ≥ 30 s');
-  assert(ids.some((c) => c.growMs >= 3600000), 'es gibt Stunden-Crops (Drachenfrucht 4h)');
+  assert(ids.every((c) => c.growMs >= 30000 && c.sell > 0 && c.seedCost > c.sell), 'alle Crops: growMs, sell, seedCost > sell');
   assertEq(Farm.unlockedCrops(1).map((c) => c.id).join(','), 'carrot', 'L1 nur Karotte');
   assert(Farm.unlockedCrops(12).some((c) => c.id === 'dragon'), 'L12 Drachenfrucht');
   assert(Farm.FARM_XP_THRESHOLDS.length === 15, '15 Level');
+  const s = Farm.defaultState();
+  for (const c of ids) assert((s.seeds[c.id] || 0) > 0, 'Start-Saatgut für ' + c.id);
+  assertEq(s.coins, Farm.START_COINS, 'Start-Coins');
+  assert(s.soil.length === 12 && s.soil.every((x) => x === 1), 'Soil-Array 12× Stufe 1');
+  assert(s.inventory && Object.keys(s.inventory).length === 0, 'Inventar leer');
+  assertEq(s.upgrades.can, 0, 'Gießkanne L0');
 });
 
-test('farm v2: Wasser = Boost (3× 60 s + 25% sofort), danach Cooldown; Wachstum rein aus Zeitstempeln (offline)', () => {
+test('farm v3: Wasser-Boost skaliert mit Gießkanne (upgradeCan), Wachstum rein aus Zeitstempeln (offline)', () => {
   const s = Farm.defaultState();
   const now = 1e9;
   assert(Farm.plant(s, 0, 'carrot', now).ok, 'pflanzen');
-  assertEq(Farm.growth(s.plots[0], now + 15000, 0), 0.5, '15s = 50%');
+  assertEq(Farm.growth(s.plots[0], now + 15000, 0, 1), 0.5, '15s = 50%');
   const w = Farm.water(s, 0, now + 16000);
-  assert(w.ok && w.until === now + 16000 + Farm.WATER_BOOST_MS, 'Boost 60 s');
-  assert(Farm.growth(s.plots[0], now + 20000, 0) > 0.5 + 0.25 + 0.1, 'Instant-Bonus + 3× Speed greifen');
+  assert(w.ok && w.until === now + 16000 + Farm.WATER_BOOST_MS && w.mult === 3, 'Boost 3× 60 s');
+  assert(Farm.growth(s.plots[0], now + 20000, 0, 1) > 0.5 + 0.25 + 0.1, 'Instant-Bonus + 3× Speed greifen');
   assertEq(Farm.water(s, 0, now + 17000).ok, false, 'während Boost kein erneutes Gießen');
-  assert(Farm.isGrown(s.plots[0], now + 30000, 0), 'mit Boost rechtzeitig reif');
-  // offline: plantedAt weit zurück -> reif ohne Zutun (Karotte 30 s, vor 10 h gepflanzt)
+  assert(Farm.isGrown(s.plots[0], now + 30000, 0, 1), 'mit Boost rechtzeitig reif');
+  // Gießkanne: +1 Stufe → 4× für 80 s, +30% sofort; Kosten 40 🪙
   const s2 = Farm.defaultState();
-  Farm.plant(s2, 0, 'carrot', now - 10 * 60 * 60 * 1000);
-  assert(Farm.isGrown(s2.plots[0], now, 0), 'offline 10h -> reif');
+  s2.coins = 40;
+  const cu = Farm.upgradeCan(s2);
+  assert(cu.ok && cu.can === 1 && cu.cost === 40 && s2.coins === 0, 'Kanne L1 für 40 Coins');
+  assertEq(Farm.upgradeCan(s2).ok, false, 'zu wenig Coins');
+  const wp = Farm.waterParams(s2);
+  assertEq(wp.mult, 4, 'Kanne L1: 4×');
+  assertEq(wp.ms, 80000, 'Kanne L1: 80 s');
+  // offline: plantedAt weit zurück -> reif ohne Zutun
+  const s3 = Farm.defaultState();
+  Farm.plant(s3, 0, 'carrot', now - 10 * 60 * 60 * 1000);
+  assert(Farm.isGrown(s3.plots[0], now, 0, 1), 'offline 10h -> reif');
 });
 
-test('farm v2: Boden-Upgrade (Farm-XP) beschleunigt Wachstum & erhöht Ertrag', () => {
+test('farm v3: Boden pro FELD persistent (Coins), bleibt beim Neupflanzen, beschleunigt Wachstum & erhöht Ertrag', () => {
   const s = Farm.defaultState();
   const now = 1e9;
-  Farm.addFarmXp(s, 100);
-  Farm.plant(s, 0, 'carrot', now);
+  s.coins = 100;
   const up = Farm.upgradeSoil(s, 0);
-  assert(up.ok && up.soil === 2 && up.cost === 25, 'Boden 1→2 für 25 XP');
-  assertEq(s.xp, 75, 'XP abgezogen');
-  assert(Farm.growth(s.plots[0], now + 15000, 0) > 0.6, 'Boden2 schneller (62.5%)');
-  assertEq(Farm.upgradeSoil(s, 5).ok, false, 'leeres Feld nicht upgradebar');
-  // Ertrag: soil 2 → yieldMult 1.2
+  assert(up.ok && up.soil === 2 && up.cost === 10, 'Boden 1→2 für 10 🪙 (leeres Feld ok)');
+  assertEq(s.coins, 90, 'Coins abgezogen');
+  assertEq(Farm.upgradeSoil(s, 99).ok, false, 'ungültiger Slot');
+  Farm.plant(s, 0, 'carrot', now);
+  assert(Farm.growth(s.plots[0], now + 15000, 0, Farm.soilAt(s, 0)) > 0.6, 'Boden2 schneller (62.5%)');
+  // Ernte räumt Feld, Boden bleibt — Neupflanzen erbt Stufe 2
   Farm.water(s, 0, now);
   const h = Farm.harvest(s, 0, now + 60000, () => 0);
-  assertEq(h.xp, 6, '5 XP × 1.2 = 6');
+  assertEq(h.xp, 6, '5 XP × 1.2 (Boden2) = 6');
+  assertEq(h.products, 1, '1 Produkt (r=0, ×1.2 gerundet)');
+  assertEq(s.plots[0], null, 'Feld geleert');
+  assertEq(Farm.soilAt(s, 0), 2, 'Boden bleibt am Feld');
+  assert(Farm.plant(s, 0, 'carrot', now).ok, 'Neupflanzen auf Stufe 2');
+  assert(Farm.growth(s.plots[0], now + 15000, 0, Farm.soilAt(s, 0)) > 0.6, 'Neupflanze wächst mit Boden2');
+  s.coins = 5;
+  const poor = Farm.upgradeSoil(s, 1);
+  assertEq(poor.ok, false, 'zu wenig Coins');
 });
 
-test('farm v2: Prestige — ab L5, Reset + permanenter Bonus + bigger field, Saatgut bleibt', () => {
+test('farm v3: Ernten → Inventar, Verkaufen → Coins, Saatgut kaufen (nur unlocked)', () => {
+  const s = Farm.defaultState();
+  const now = 1e9;
+  Farm.plant(s, 0, 'carrot', now);
+  const h = Farm.harvest(s, 0, now + 31000, () => 0.99);
+  assert(h.ok && h.products >= 2, 'Ernte: Produkte ins Inventar');
+  assertEq(s.inventory.carrot, h.products, 'Inventar gefüllt');
+  assertEq(s.seeds.carrot, Farm.START_SEEDS.carrot - 1, 'kein Saatgut mehr direkt von der Ernte');
+  const sell = Farm.sell(s, 'carrot');
+  assert(sell.ok && sell.coins === h.products * Farm.CROPS.carrot.sell, 'Verkauf: Produkte × sell = Coins');
+  assertEq(s.inventory.carrot, 0, 'Inventar geleert');
+  assertEq(Farm.sell(s, 'carrot').ok, false, 'nichts mehr zu verkaufen');
+  // Saatgut kaufen
+  s.coins = 8;
+  const b = Farm.buySeed(s, 'carrot');
+  assert(b.ok && b.cost === 8 && s.seeds.carrot === Farm.START_SEEDS.carrot, 'Karotten-Saatgut für 8 🪙');
+  assertEq(Farm.buySeed(s, 'dragon').ok, false, 'Drachenfrucht locked auf L1');
+  s.bestLevel = 12; s.coins = 4000;
+  assert(Farm.buySeed(s, 'dragon').ok, 'Drachenfrucht-Saatgut kaufbar ab L12');
+  // sellAll
+  s.inventory = { carrot: 2, tomato: 1 };
+  const sa = Farm.sellAll(s);
+  assert(sa.ok && sa.coins === 2 * 3 + 1 * 6, 'sellAll summiert');
+});
+
+test('farm v3: Prestige braucht AKTUELLEN L5 (kein Spam), komplettes Reset — nur Feldgröße + Bonus bleiben', () => {
   const s = Farm.defaultState();
   assertEq(Farm.plotCount(0), 12, 'Start 4×3');
   Farm.addFarmXp(s, 50);
   assertEq(Farm.canPrestige(s), false, 'L2 noch nicht prestigierbar');
-  Farm.addFarmXp(s, 1000); // -> L6
-  assert(Farm.canPrestige(s), 'ab L5 yes');
-  s.seeds.tomato = 3;
+  Farm.addFarmXp(s, 550); // -> L5 (600 XP)
+  assert(Farm.canPrestige(s), 'ab aktuellem L5 yes');
+  s.coins = 500; s.inventory = { carrot: 3 }; s.seeds.tomato = 9; s.upgrades.can = 2;
+  Farm.upgradeSoil(s, 0);
   const p = Farm.prestige(s);
   assert(p.ok && p.prestige === 1, 'Prestige 1');
-  assertEq(p.plots, 16, '4×4 = 16 Felder');
+  assertEq(p.plots, 16, '4×4 = 16 Felder (bigger field)');
   assertEq(s.level, 1, 'Level reset');
+  assertEq(s.bestLevel, 1, 'bestLevel reset (Unlocks müssen neu erspielt werden)');
   assertEq(s.xp, 0, 'XP reset');
-  assertEq(s.seeds.tomato, 3, 'Saatgut bleibt');
-  assertEq(s.bestLevel, 6, 'bestLevel bleibt für Unlocks');
+  assertEq(s.coins, Farm.START_COINS, 'Coins reset');
+  assertEq(s.seeds.tomato, Farm.START_SEEDS.tomato, 'Saatgut auf Start zurück');
+  assertEq(Object.keys(s.inventory).length, 0, 'Inventar reset');
+  assertEq(s.upgrades.can, 0, 'Upgrades reset');
+  assert(s.soil.every((x) => x === 1) && s.plots.every((x) => x === null), 'Boden/Felder reset');
+  assertEq(Farm.canPrestige(s), false, 'nach Prestige wieder L1 → kein Spam mehr');
+  assertEq(Farm.prestige(s).ok, false, 'erneuter Prestige-Versuch blockiert');
   assert(Farm.prestigeGrowthMult(1) === 1.25, '+25% Wachstum permanent');
+  Farm.addFarmXp(s, 600); // wieder L5
   const p2 = Farm.prestige(s);
-  assertEq(p2.plots, 20, 'Prestige 2 → 4×5 = 20');
-  Farm.prestige(s); Farm.prestige(s); Farm.prestige(s);
+  assert(p2.ok && p2.plots === 20, 'Prestige 2 nach echtem Fortschritt → 4×5 = 20');
+  Farm.addFarmXp(s, 40000);
+  Farm.prestige(s); Farm.addFarmXp(s, 40000); Farm.prestige(s); Farm.addFarmXp(s, 40000);
   assertEq(Farm.plotCount(s.prestige), 24, 'gedeckelt auf 4×6 = 24');
 });
 
-test('farm v2: plant/water/harvest State-Machine + sanitize v1-Migration + Best encode/decode + offlineSummary', () => {
+test('farm v3: plant/harvest State-Machine + sanitize v1/v2-Migration + Best encode/decode + offlineSummary', () => {
   const s = Farm.defaultState();
   const now = 1e9;
   assertEq(Farm.plant(s, 0, 'dragon', now).ok, false, 'Drachenfrucht locked auf L1');
@@ -821,7 +877,7 @@ test('farm v2: plant/water/harvest State-Machine + sanitize v1-Migration + Best 
   assertEq(Farm.plant(s, 99, 'carrot', now).ok, false, 'ungültiger Slot');
   assertEq(Farm.harvest(s, 0, now + 1000).ok, false, 'nicht reif');
   const h = Farm.harvest(s, 0, now + 31000, () => 0.99);
-  assert(h.ok && s.plots[0] === null && h.seedGain >= 1, 'Ernte räumt Feld, Saatgut zurück');
+  assert(h.ok && s.plots[0] === null && h.products >= 1, 'Ernte räumt Feld, Produkte ins Inventar');
   // v1-Migration
   const v1 = { xp: 120, seeds: { carrot: 2, hack: 9 }, plots: [{ crop: 'carrot', plantedAt: now - 40000 }, 'muell', null] };
   const m = Farm.sanitizeFarm(v1);
@@ -830,13 +886,24 @@ test('farm v2: plant/water/harvest State-Machine + sanitize v1-Migration + Best 
   assertEq(m.seeds.hack, undefined, 'unbekannter Crop verworfen');
   assert(m.plots[0] && m.plots[0].crop === 'carrot', 'bekannter Plot übernommen');
   assertEq(m.plots.length, 12, 'auf 12 gepadded');
+  assertEq(m.soil[0], 1, 'v1: Boden default 1');
+  assertEq(m.v, 3, 'Version auf v3');
+  // v2-Migration: Soil hing an der Pflanze → wird ins Feld-Level übernommen
+  const v2 = { v: 2, xp: 120, prestige: 1, coins: 99, inventory: { tomato: 2 }, upgrades: { can: 2 }, seeds: { carrot: 2 }, plots: [{ crop: 'carrot', plantedAt: now - 40000, soil: 3 }] };
+  const m2 = Farm.sanitizeFarm(v2);
+  assertEq(m2.prestige, 1, 'Prestige übernommen');
+  assertEq(m2.plots.length, 16, '4×4 nach Prestige');
+  assertEq(m2.soil[0], 3, 'v2-Pflanzen-Soil → Feld-Soil');
+  assertEq(m2.coins, 99, 'Coins übernommen');
+  assertEq(m2.inventory.tomato, 2, 'Inventar übernommen');
+  assertEq(m2.upgrades.can, 2, 'Kanne übernommen');
   // Best
   const sc = Farm.encodeFarmScore({ prestige: 2, level: 7, xp: 42 });
   assertEq(sc, 20742, 'encode');
   assertEq(JSON.stringify(Farm.decodeFarmScore(sc)), JSON.stringify({ prestige: 2, level: 7, xp: 42 }), 'decode');
   // offlineSummary
-  const m2 = Farm.sanitizeFarm({ xp: 0, seeds: { carrot: 1 }, plots: [{ crop: 'carrot', plantedAt: now - 40000 }] });
-  const sum = Farm.offlineSummary(m2, now, now - 60000);
+  const m3 = Farm.sanitizeFarm({ xp: 0, seeds: { carrot: 1 }, plots: [{ crop: 'carrot', plantedAt: now - 40000 }] });
+  const sum = Farm.offlineSummary(m3, now, now - 60000);
   assertEq(sum.ready, 1, '1 reif geworden');
 });
 

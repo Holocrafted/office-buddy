@@ -315,3 +315,20 @@ body > h2 { margin: 12px 0 4px; font-size: 12px; }
 .tool.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .soil-pips { position: absolute; bottom: 9px; left: 4px; font-size: 8px; letter-spacing: -2px; }
 #btn-prestige { border-color: #ffe066; color: #ffe066; }
+
+/* Farm v3: Coins, Markt/Shop, Float-Feedback */
+.farm-coins { font-family: var(--px-font); font-size: 12px; color: #ffd24a; margin-top: 2px; }
+.shop-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; margin: 4px 0; }
+.shop-row button { min-height: 32px; padding: 4px 10px; font-size: 11px; }
+#shop-seeds, #shop-upgrades { margin-top: 6px; border-top: 1px dashed var(--panel-edge); padding-top: 4px; }
+.float-gain {
+  position: absolute; left: 50%; top: 30%; transform: translateX(-50%);
+  font-family: var(--px-font); font-size: 11px; color: #ffe066;
+  text-shadow: 1px 1px 0 #000; pointer-events: none;
+  animation: float-up 1.2s ease-out forwards;
+}
+@keyframes float-up {
+  0% { opacity: 0; transform: translate(-50%, 6px); }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -18px); }
+}
