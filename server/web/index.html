@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14161f">
+  <title>Office Buddy</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/favicon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="description" content="Pixeliger Office-Companion im Tamagotchi-Stil — lokal-first.">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <img src="/icons/icon-192.png" alt="Office Buddy Logo">
+      <h1>Office Buddy</h1>
+      <span class="spacer"></span>
+      <span id="top-user" class="muted" style="display:none"></span>
+    </div>
+
+    <!-- Login-Ansicht (wird versteckt, sobald eine Session besteht) -->
+    <div id="login-view">
+      <div class="card login-hero">
+        <img src="/icons/icon-192.png" alt="">
+        <div class="press">▶ PRESS START</div>
+      </div>
+      <div class="card">
+        <a id="sso-row" class="btn block" href="/auth/oidc/login">🔑 Login mit Authentik (SSO)</a>
+        <div id="local-block">
+          <div class="divider">oder lokaler Account</div>
+          <input id="u" placeholder="Benutzername" autocomplete="username">
+          <input id="p" type="password" placeholder="Passwort (min. 8 Zeichen)" autocomplete="current-password">
+          <input id="invite" placeholder="Einladungscode (OB-XXXX-XXXX-XXXX)" autocomplete="off" style="display:none">
+          <p class="muted" id="invite-hint" style="display:none;font-size:11px">Registrierung ist derzeit geschlossen — du brauchst einen Einladungscode (beim Admin anfragen).</p>
+          <div>
+            <button id="btn-register" class="secondary">Registrieren</button>
+            <button id="btn-login">Login</button>
+          </div>
+        </div>
+        <p class="msg" id="msg"></p>
+      </div>
+      <p class="footer">Selbst gehostet · lokal-first · nur HTTPS</p>
+    </div>
+
+    <!-- Dashboard -->
+    <div id="app-view" style="display:none">
+      <div class="card stage">
+        <canvas id="buddy" width="128" height="128"></canvas>
+        <div id="moodline"></div>
+        <div id="stats"></div>
+      </div>
+
+      <div class="card">
+        <h2>Companion verwalten</h2>
+        <input id="cname" maxlength="24" placeholder="Name deines Companions" autocomplete="off">
+        <div class="species-cards" id="species-cards"></div>
+        <div class="swatches" id="swatches"></div>
+        <button id="save" class="block">💾 Speichern</button>
+        <p class="msg" id="savemsg"></p>
+      </div>
+
+      <div class="card">
+        <h2>Geräte &amp; Extension</h2>
+        <div class="muted">Download:
+          <a href="/download/office-buddy-chrome.zip">Chrome/Edge (.zip)</a> ·
+          <a href="/download/office-buddy-firefox.xpi">Firefox (.xpi)</a>
+        </div>
+        <div class="muted" style="margin-top:6px">
+          Server-URL in den Extension-Optionen eintragen: <code id="server-url-hint"></code>
+        </div>
+        <button id="btn-pair" class="secondary">🔗 Dieses Gerät mit der Extension verbinden</button>
+        <p class="msg" id="pairmsg"></p>
+        <div class="muted" style="font-size:11px">
+          Ablauf: Tab öffnet <code>/extension/verbinden?t=…</code>, die Extension pollt dann
+          <code>/api/pairing/poll</code> und erhält ein Device-Token.
+        </div>
+        <h2 style="margin-top:14px">Verbundene Geräte</h2>
+        <div id="devices"><p class="muted">—</p></div>
+      </div>
+
+      <p class="footer">Lokal-first: Kalender, Burn-Texte &amp; Reminder verlassen nie das Gerät.</p>
+    </div>
+  </div>
+
+  <script src="vendor/render.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

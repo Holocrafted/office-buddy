@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14161f">
+  <title>Office Buddy — Admin</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/favicon-32.png" sizes="32x32">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <img src="/icons/icon-192.png" alt="Office Buddy Logo">
+      <h1>Admin</h1>
+      <span class="spacer"></span>
+      <a href="/">← Dashboard</a>
+    </div>
+
+    <div id="no-access" class="card" style="display:none">
+      <h2>Kein Admin-Zugriff</h2>
+      <p class="muted">Dieses Panel steht nur Admins zur Verfügung (ENV <code>ADMIN_USERNAMES</code> oder per Admin-API vergeben).</p>
+    </div>
+
+    <div id="admin-view" style="display:none">
+      <div class="card">
+        <h2>Übersicht</h2>
+        <div id="overview" class="muted">lädt…</div>
+      </div>
+
+      <div class="card">
+        <h2>Registrierung</h2>
+        <label style="display:flex;align-items:center;gap:8px;font-size:14px">
+          <input type="checkbox" id="reg-open" style="width:22px;height:22px;min-height:0;margin:0">
+          Registrierung offen (ohne Haken: <b>invite only</b> — nur mit Einladungscode)
+        </label>
+        <button id="save-settings" class="block">💾 Einstellung speichern</button>
+        <p class="msg" id="settings-msg"></p>
+        <p class="muted" style="font-size:11px">Gilt nur für lokale Accounts. OIDC/SSO-Accounts kommen über Authentik und sind davon nicht betroffen. Seed beim Boot: ENV <code>REGISTRATION_OPEN=false</code>.</p>
+      </div>
+
+      <div class="card">
+        <h2>Einladungen</h2>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <input type="number" id="inv-ttl" placeholder="Gültigkeit (Stunden, leer = ∞)" min="1" style="flex:1;min-width:140px">
+          <input type="number" id="inv-uses" placeholder="max. Nutzungen" min="1" value="1" style="flex:0 0 110px">
+          <button id="inv-create">🎟 Einladung erstellen</button>
+        </div>
+        <div id="inv-created" style="display:none;margin:8px 0;padding:8px;background:var(--bg);border:3px dashed var(--accent);border-radius:4px;text-align:center">
+          <div class="muted" style="font-size:11px">Code einmalig — jetzt kopieren:</div>
+          <code id="inv-code" style="font-size:16px;color:var(--accent)"></code>
+          <button id="inv-copy" class="secondary" style="min-height:36px;padding:4px 10px;font-size:12px">Kopieren</button>
+        </div>
+        <p class="msg" id="inv-msg"></p>
+        <div id="inv-list"><p class="muted">—</p></div>
+      </div>
+
+      <div class="card">
+        <h2>Benutzer</h2>
+        <div id="user-list"><p class="muted">—</p></div>
+      </div>
+
+      <div class="card">
+        <h2>Sprites (Debug)</h2>
+        <p class="muted" style="font-size:11px">Dev-Übersicht aller Spezies × Farben × Stimmungen × Animationen (32×32, 8-Bit).</p>
+        <iframe src="/admin/sprites.html" style="width:100%;height:70vh;border:3px solid var(--panel-edge);border-radius:4px;background:var(--bg)" title="Sprite-Übersicht"></iframe>
+      </div>
+    </div>
+  </div>
+
+  <script src="/admin.js"></script>
+</body>
+</html>

@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#14161f">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <h1>Office Buddy — Optionen</h1>
+  <h2>Server (für Pairing &amp; Sync)</h2>
+  <input type="text" id="server-url" placeholder="https://officebuddy.example.com">
+  <div class="buttons">
+    <button id="save">Speichern</button>
+    <button id="btn-pair" class="secondary">Jetzt verbinden (Pairing)</button>
+    <button id="btn-sync" class="secondary">Sync jetzt</button>
+  </div>
+  <h2>Kalender — lokal-first (kein Veröffentlichen nötig)</h2>
+  <div class="buttons">
+    <button id="open-calendar">📅 Lokalen Kalender öffnen</button>
+  </div>
+  <p class="muted" style="font-size:11px">Manuelle Termine + .ics-Datei-Import — alles bleibt lokal in der Extension und wird <b>nie synchronisiert</b>. Benachrichtigung ≤ 30 Min vor Start. Funktioniert sofort, ohne dass du einen Kalender irgendwo veröffentlichen musst.</p>
+  <details style="margin-top:6px">
+    <summary class="muted" style="font-size:11px;cursor:pointer">Optional: ICS-URL (z. B. Outlook-Kalender veröffentlichen → .ics-Link)</summary>
+    <input type="text" id="calendar-ics-url" placeholder="https://…/calendar.ics" style="margin-top:6px">
+    <p class="muted" style="font-size:11px">Nur lokal zum Laden der Termine verwendet. Leer lassen, wenn du nichts veröffentlichen kannst/möchtest.</p>
+  </details>
+
+  <h2>Erinnerungen (Timer: Trinken / Fokus-Pause)</h2>
+  <div class="reminder-row">
+    <label for="remind-drink">💧 Trinken alle</label>
+    <input type="number" id="remind-drink" min="0" max="1440" step="5" style="width:80px">
+    <span class="muted" style="font-size:11px">Min (0 = aus)</span>
+  </div>
+  <div class="reminder-row">
+    <label for="remind-break">🌙 Pause alle</label>
+    <input type="number" id="remind-break" min="0" max="1440" step="5" style="width:80px">
+    <span class="muted" style="font-size:11px">Min (0 = aus)</span>
+  </div>
+  <p class="muted" style="font-size:11px">Änderungen wirken sofort (Alarme werden neu gesetzt). Standard: 60 / 90 Min.</p>
+
+  <h2>🔔 Benachrichtigungen — einzeln an/aus</h2>
+  <div class="notif-row">
+    <input type="checkbox" id="notif-drink"><label for="notif-drink">💧 Trinken-Erinnerung</label>
+    <span class="muted" style="font-size:11px">alle</span>
+    <input type="number" id="notif-drink-min" min="5" max="1440" step="5" style="width:70px">
+    <span class="muted" style="font-size:11px">Min</span>
+  </div>
+  <div class="notif-row">
+    <input type="checkbox" id="notif-break"><label for="notif-break">🌙 Pausen-Erinnerung</label>
+    <span class="muted" style="font-size:11px">alle</span>
+    <input type="number" id="notif-break-min" min="5" max="1440" step="5" style="width:70px">
+    <span class="muted" style="font-size:11px">Min</span>
+  </div>
+  <div class="notif-row">
+    <input type="checkbox" id="notif-calendar"><label for="notif-calendar">📅 Kalender-Termine</label>
+    <span class="muted" style="font-size:11px"></span>
+    <input type="number" id="notif-cal-min" min="0" max="1440" step="5" style="width:70px">
+    <span class="muted" style="font-size:11px">Min vorher</span>
+  </div>
+  <div class="notif-row">
+    <input type="checkbox" id="notif-low"><label for="notif-low">🥕 Companion-Stat niedrig</label>
+    <span class="muted" style="font-size:11px">unter</span>
+    <input type="number" id="notif-low-th" min="5" max="90" step="5" style="width:70px">
+    <span class="muted" style="font-size:11px">/100</span>
+  </div>
+  <div class="notif-row">
+    <input type="checkbox" id="notif-board"><label for="notif-board">📌 Pinnwand (neue Einträge via Sync)</label>
+    <span class="muted" style="font-size:11px">Zähler only — keine Inhalte; im Web-Dashboard (/social) lesen</span>
+  </div>
+  <p class="muted" style="font-size:11px">Klick auf eine Benachrichtigung öffnet immer das Popup. „Companion-Stat niedrig“ meldet sich einmalig pro Stat, bis er wieder über der Schwelle ist.</p>
+  <p id="msg"></p>
+  <p id="sync-status" class="muted"></p>
+  <p style="font-size:12px;color:var(--muted)">
+    Beim Installieren öffnet die Extension nur dann automatisch
+    <code>&lt;serverUrl&gt;/extension/verbinden?t=…</code>, wenn hier eine Server-URL gesetzt ist.
+  </p>
+  <h2>Companion verwalten</h2>
+  <p class="muted" style="font-size:12px">Name, Spezies und Farbe änderst du im Web-Dashboard (Server-URL oben eintragen, dann dort einloggen → „Companion einrichten/ändern“). Die Änderung kommt per Sync hier an. Die Sprite-Debug-Übersicht liegt im Admin-Panel des Dashboards (<code>/admin</code>).</p>
+  <script src="../lib/storage.js"></script>
+  <script src="../lib/notifications.js"></script>
+  <script src="api.js"></script>
+  <script src="options.js"></script>
+</body>
+</html>
