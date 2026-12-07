@@ -9,7 +9,7 @@
 </head>
 <body>
   <h1>Farm</h1>
-  <p class="hint">Idle-Game: Pflanzen wachsen offline weiter (Zeitstempel). Gießen = +25 % sofort &amp; 3× Speed für 60 s. Boden pro Feld upgraden (kostet Farm-XP). Ab Level 5: Prestige → permanenter Bonus + größeres Feld. Reife Ernte antippen = ernten.</p>
+  <p class="hint">Idle-Game: Pflanzen wachsen offline weiter (Zeitstempel). Ernten landet als Produkt im Inventar — verkaufe es für 🪙 und kaufe Saatgut, Boden- und Gießkanne-Upgrades. Gießen = Speed-Boost. Ab Level 5: Prestige → komplettes Reset, dafür größeres Feld + permanenter Bonus.</p>
 
   <div id="offline-banner" style="display:none;background:var(--panel);border:3px solid var(--accent);border-radius:4px;padding:8px 10px;margin:6px 0;font-size:12px"></div>
 
@@ -17,9 +17,20 @@
     <div>
       <div class="farm-level" id="farm-level"></div>
       <div class="bar farm-xpbar"><div id="farm-xpbar-fill"></div></div>
+      <div id="farm-coins" class="farm-coins"></div>
       <div id="farm-prestige" class="muted" style="font-size:11px;margin-top:2px"></div>
     </div>
     <canvas id="buddy-decal" width="64" height="64"></canvas>
+  </div>
+
+  <div class="card" style="padding:8px 12px;margin:8px 0">
+    <b>🛒 Markt</b>
+    <div id="shop-inventory" class="muted" style="font-size:12px">Inventar leer — ernte zuerst!</div>
+    <div class="buttons" style="margin:6px 0;flex-wrap:wrap">
+      <button class="secondary" id="btn-sell-all">💰 Alles verkaufen</button>
+    </div>
+    <div id="shop-seeds" class="shop-row"></div>
+    <div id="shop-upgrades" class="shop-row"></div>
   </div>
 
   <div class="card" style="padding:8px 12px;margin:8px 0">
@@ -33,9 +44,10 @@
   <h2>Werkzeuge</h2>
   <div class="buttons" style="margin-top:4px;flex-wrap:wrap">
     <button class="secondary tool selected" data-tool="plant">🌱 Pflanzen</button>
-    <button class="secondary tool" data-tool="water">🚿 Gießen (3× 60 s)</button>
+    <button class="secondary tool" data-tool="water">🚿 Gießen</button>
     <button class="secondary tool" data-tool="soil">⛏️ Boden upgraden</button>
     <button class="secondary tool" data-tool="harvest">✋ Ernten</button>
+    <button class="secondary" id="btn-harvest-all">🌾 Ernte alles</button>
     <button id="btn-prestige" class="danger" style="display:none">♻️ Prestige</button>
   </div>
 
