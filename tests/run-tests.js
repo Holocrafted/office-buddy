@@ -645,13 +645,19 @@ test('gamerun v3: step() — Gravitations-Orb dreht dir, Flug-Orb setzt flyFrame
   const lvl = GameRun.generateLevel(def);
   const orb = lvl.orbs.find((o) => o.kind === 'gravity');
   const st = GameRun.newState();
-  while (st.dist + GameRun.PLAYER_X < orb.x && st.frame < 60 * 60) GameRun.step(st, lvl, { jump: false, fly: false });
+  while (st.dist + GameRun.PLAYER_X + 38 < orb.x && st.frame < 60 * 400) {
+    if (GameRun.step(st, lvl, GameRun.autoInput(st, lvl)) === 'died') break;
+  }
+  GameRun.step(st, lvl, GameRun.autoInput(st, lvl));
   assertEq(st.dir, -1, 'Gravitation gedreht');
   const def6 = GameRun.LEVELS[5]; // L6 hat fly
   const lvl6 = GameRun.generateLevel(def6);
   const forb = lvl6.orbs.find((o) => o.kind === 'fly');
   const st6 = GameRun.newState();
-  while (st6.dist + GameRun.PLAYER_X < forb.x && st6.frame < 60 * 60) GameRun.step(st6, lvl6, { jump: false, fly: false });
+  while (st6.dist + GameRun.PLAYER_X + 38 < forb.x && st6.frame < 60 * 400) {
+    if (GameRun.step(st6, lvl6, GameRun.autoInput(st6, lvl6)) === 'died') break;
+  }
+  GameRun.step(st6, lvl6, GameRun.autoInput(st6, lvl6));
   assert(st6.flyFrames > 0, 'Flug-Modus aktiv');
 });
 
